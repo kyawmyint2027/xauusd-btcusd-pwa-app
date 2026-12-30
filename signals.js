@@ -66,11 +66,29 @@
     return out;
   }
 
-  /* London 07:00 UTC, New York 13:00 UTC, weekdays. Returns a name within 5 minutes of the open. */
+  /* London and New York open at 08:00 their own time (summer time included), weekdays.
+     Returns a name within 5 minutes of the open. */
+  const SESSIONS = [['London', 'Europe/London'], ['New York', 'America/New_York']].map(([name, timeZone]) =>
+    [name, new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })]);
   function sessionOpen(ms) {
-    const d = new Date(ms);
-    if (d.getUTCDay() % 6 === 0 || d.getUTCMinutes() >= 5) return null;
-    return { 7: 'London', 13: 'New York' }[d.getUTCHours()] || null;
+    for (const [name, format] of SESSIONS) {
+      const p = {};
+      for (const x of format.formatToParts(new Date(ms))) p[x.type] = x.value;
+      if (+p.hour === 8 && +p.minute < 5 && p.weekday !== 'Sat' && p.weekday !== 'Sun') return name;
+    }
+    return null;
+  }
+
+  /* Support or resistance (touched at least twice) that the current price has just come to.
+     `b` ends with the candle still forming; a stale one means the market is closed. */
+  function approach(b, ms, now) {
+    if (b.length < 55) return null;
+    const last = b[b.length - 1];
+    if (now - last.t > ms + 5 * 60e3) return null;
+    const closed = closedBars(b, ms, now), a = atr(closed), price = last.c;
+    const near = levels(closed, a).filter(z => z.touches >= 2 && Math.abs(z.price - price) <= a * 0.25)
+      .sort((x, y) => Math.abs(x.price - price) - Math.abs(y.price - price))[0];
+    return near ? { level: near.price, price, atr: a, touches: near.touches, support: near.price <= price } : null;
   }
 
   /* Where price sits on a higher timeframe, and which indicator suits that situation. */
@@ -112,6 +130,6 @@
   /* True once a candle newer than `seen` (open time) should have closed. */
   const due = (seen, ms, now) => seen == null || seen < Math.floor(now / ms) * ms - ms;
 
-  const S = { atr, levels, outlook, detect, sessionOpen, zone, ALERT_TFS, closedBars, due };
+  const S = { atr, levels, outlook, detect, sessionOpen, approach, zone, ALERT_TFS, closedBars, due };
   if (typeof module !== 'undefined') module.exports = S; else root.Signals = S;
 })(this);

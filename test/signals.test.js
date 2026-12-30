@@ -40,7 +40,10 @@ test('knows when a new candle should have closed', () => {
   assert.equal(S.closedBars([{ t: 600e3 }, { t: 900e3 }], ms, 1000e3).length, 1);
 });
 test('session open only on weekdays', () => {
-  assert.equal(S.sessionOpen(Date.UTC(2026, 11, 30, 7, 2)), 'London');
+  assert.equal(S.sessionOpen(Date.UTC(2026, 11, 30, 8, 2)), 'London');
+  assert.equal(S.sessionOpen(Date.UTC(2026, 11, 30, 13, 2)), 'New York');
+  assert.equal(S.sessionOpen(Date.UTC(2026, 5, 30, 7, 2)), 'London');
+  assert.equal(S.sessionOpen(Date.UTC(2026, 5, 30, 12, 2)), 'New York');
   assert.equal(S.sessionOpen(Date.UTC(2026, 11, 30, 9, 0)), null);
   assert.equal(S.sessionOpen(Date.UTC(2027, 0, 2, 13, 0)), null);
 });

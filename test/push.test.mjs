@@ -48,11 +48,25 @@ test('alerts once when a watched candle closes', async () => {
   const bars = Array.from({ length: 60 }, (_, i) => ({ t: start + i * ms, o: at(i), c: at(i + 1), h: Math.max(at(i), at(i + 1)) + 0.3, l: Math.min(at(i), at(i + 1)) - 0.3 }));
   bars.push({ t: start + 60 * ms, o: 109, h: 109.5, l: 108.8, c: 109.4 }, { t: start + 61 * ms, o: 109.4, h: 113, l: 109.3, c: 112.8 });
   const feeds = { candles: async () => bars, news: async () => [] };
-  const devices = [{ tfs: ['5m'], news: false }], memory = {};
+  const devices = [{ tfs: ['5m'], news: false, zones: false }], memory = {};
   assert.equal((await collect(memory, devices, start + 61 * ms + 1000, feeds)).messages.length, 0);   // first look
   const next = await collect(memory, devices, start + 62 * ms + 1000, feeds);
   assert.ok(next.messages.some(m => m.title.startsWith('XAUUSD 5m')));
   assert.equal((await collect(memory, devices, start + 62 * ms + 30e3, feeds)).messages.length, 0);  // not twice
+});
+
+test('announces a zone once and each session open once', async () => {
+  const ms = 3600e3, start = Date.parse('2026-12-28T00:00:00Z');
+  const at = x => 105 - 4.5 * Math.cos(x * Math.PI / 8);
+  const bars = Array.from({ length: 56 }, (_, i) => ({ t: start + i * ms, o: at(i), c: at(i + 1), h: Math.max(at(i), at(i + 1)) + 0.3, l: Math.min(at(i), at(i + 1)) - 0.3 }));
+  bars.push({ t: start + 56 * ms, o: 109, h: 109.9, l: 108.9, c: 109.7 });   // still forming, at the old highs
+  const feeds = { candles: async (s, tf) => (tf === '1h' ? bars : []), news: async () => [] };
+  const devices = [{ tfs: [], news: false }], memory = {}, now = start + 56 * ms + 60e3;   // Wed 08:01 UTC
+  const titles = (await collect(memory, devices, now, feeds)).messages.map(m => m.title);
+  assert.ok(titles.some(t => t.includes('XAUUSD Resistance zone')), titles.join());
+  assert.ok(titles.some(t => t.includes('London')));
+  assert.equal((await collect(memory, devices, now + 60e3, feeds)).messages.length, 0);
+  assert.equal((await collect({}, devices, now + 6 * ms, feeds)).messages.length, 0);   // market closed: old candles
 });
 
 test('other sites and unknown paths are refused', async () => {
