@@ -19,5 +19,10 @@
 ဈေးနှုန်း: XAUUSD ကို [biquote.io](https://biquote.io) (အရန် Binance)၊ BTCUSD ကို Binance public market data (အရန် biquote.io)။
 Chart library: [lightweight-charts](https://github.com/tradingview/lightweight-charts) (Apache-2.0)
 
+## Screen ပိတ်ထားချိန် သတိပေး (Cloudflare)
+1. https://dash.cloudflare.com မှာ အခမဲ့ account ဖွင့်
+2. Workers & Pages → Create → Import a repository → ဒီ repo ကို ရွေး → Deploy
+3. ရလာတဲ့ `….workers.dev` link ကို app ထဲ 🔔 သတိပေးချက် → 📲 မှာ ထည့်ပြီး "ဖွင့်မယ်"
+
 ## Test
     node --test test/*.test.js
