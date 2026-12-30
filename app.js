@@ -102,7 +102,7 @@
   /* Fetch the other symbol's candles ahead of the first switch. */
   async function preload() {
     const tf = ui.tf;
-    for (const sym in E.SYMBOLS) {
+    for (const sym of [...Object.keys(E.SYMBOLS), 'DXY']) {
       if (cache[sym + tf]) continue;
       try { cache[sym + tf] = await window.Feed.klines(sym, tf, 500); } catch (e) { /* loaded on switch instead */ }
     }
@@ -139,7 +139,7 @@
         if (isChart && loaded && ui.symbol === sym && ui.tf === tf) { view.update(bars); cache[sym + tf] = view.bars().slice(); }
         if (!open) continue;                  // market closed: no fills, no new orders
         lastOk[sym] = now;
-        report(E.onBar(state, sym, { o: c, h: c, l: c, c }, now), true);
+        if (E.SYMBOLS[sym]) report(E.onBar(state, sym, { o: c, h: c, l: c, c }, now), true);
       } catch (e) { /* retried on the next tick; status shows stale data */ }
     }
     if (!loaded && !loading && (fresh(ui.symbol) || shut[ui.symbol])) await loadChart();
@@ -277,6 +277,7 @@
   let zoneBusy = false, zoneAt = 0, zoneSym = '';
   async function updateZones() {
     const sym = ui.symbol;
+    if (!E.SYMBOLS[sym]) { zoneSym = ''; $('zones').hidden = true; return; }
     if (zoneBusy || document.hidden || (sym === zoneSym && Date.now() - zoneAt < 60e3)) return;
     zoneBusy = true;
     if (sym !== zoneSym) { zoneSym = sym; drawZones(); }
@@ -413,6 +414,7 @@
   /* ---------- trading ---------- */
   function order(side) {
     const sym = ui.symbol;
+    if (!E.SYMBOLS[sym]) return toast('DXY က ကြည့်ဖို့ chart ပါ၊ အရောင်းအဝယ် မရပါ');
     if (shut[sym]) return toast('ဈေးကွက် ပိတ်ထားပါတယ်');
     if (!fresh(sym) || !loaded) return toast('ဈေးနှုန်း အသစ် မရသေးပါဘူး');
     const res = E.placeOrder(state, { symbol: sym, side, lots: num('lots'), sl: num('sl'), tp: num('tp'), price: num('pend'),
@@ -432,7 +434,7 @@
     $('aBal').textContent = money(a.balance); $('aEq').textContent = money(a.equity); $('aFree').textContent = money(a.free);
     $('aEq').className = cls(a.float);
     if (mid != null) {
-      const q = E.bidAsk(state, sym, mid);
+      const q = E.SYMBOLS[sym] ? E.bidAsk(state, sym, mid) : { bid: mid, ask: mid };
       $('price').textContent = mid.toFixed(2); $('bid').textContent = q.bid.toFixed(2); $('ask').textContent = q.ask.toFixed(2);
       $('status').textContent = shut[sym] ? 'ဈေးကွက် ပိတ်ထားသည်' : fresh(sym) ? window.Feed.label(sym) : 'ဈေးနှုန်း ရပ်နေသည်';
     } else { $('bid').textContent = $('ask').textContent = '—'; }
@@ -627,6 +629,7 @@
     $('tag').textContent = `${ui.symbol} · ${ui.tf} · ` + (shut[ui.symbol] ? 'ဈေးကွက် ပိတ်' : `⏳ ${left(ui.tf)}\n${others} ကျန်`);
   }
   function marks() {
+    document.body.classList.toggle('viewonly', !E.SYMBOLS[ui.symbol]);
     document.querySelectorAll('#symbols button').forEach(b => b.classList.toggle('on', b.dataset.s === ui.symbol));
     $('tfNow').textContent = '⏱ Timeframe · ' + ui.tf;
     drawTag();
@@ -712,6 +715,7 @@
   $('calcLot').onclick = ev => {
     ev.preventDefault();
     const sl = num('sl'), mid = mids[ui.symbol];
+    if (!E.SYMBOLS[ui.symbol]) return toast('DXY ကို အရောင်းအဝယ် မရပါ');
     if (sl == null || mid == null) return toast('SL အရင်ထည့်ပါ');
     const q = E.bidAsk(state, ui.symbol, mid);
     const entry = num('pend') ?? (sl < mid ? q.ask : q.bid);

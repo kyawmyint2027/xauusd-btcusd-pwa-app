@@ -77,3 +77,5 @@ dialog img{width:100%;border-radius:8px;margin-top:8px}
 #delSel{left:62px!important}
 dialog .pick input{min-width:0;text-align:center}dialog .pick button{min-width:38px}
 #logo{flex:none;border-radius:50%}
+#symbols{gap:3px}#symbols button{padding:7px 6px;font-size:12px}
+body.viewonly .trade{display:none}

@@ -65,7 +65,8 @@
       binance('https://fapi.binance.com/fapi/v1/klines', 'XAUUSDT', 'Binance XAUUSDT (gold perpetual)'),
       binance(SPOT, 'PAXGUSDT', 'Binance PAXG (gold token · XAUUSD နဲ့ ကွာနိုင်)')
     ],
-    BTCUSD: [binance(SPOT, 'BTCUSDT', 'Binance BTCUSDT'), biquote('BTCUSD', 'BTCUSD · biquote.io')]
+    BTCUSD: [binance(SPOT, 'BTCUSDT', 'Binance BTCUSDT'), biquote('BTCUSD', 'BTCUSD · biquote.io')],
+    DXY: [biquote('DXY', 'US Dollar Index · biquote.io')]    // chart only, not traded
   };
 
   /* The source is remembered, so open orders are never re-priced on a different feed. */
