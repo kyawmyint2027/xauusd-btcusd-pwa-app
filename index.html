@@ -23,30 +23,48 @@
 
 <main>
 <section id="tab-chart" class="tab">
-  <div class="card zones" id="zones" hidden></div>
-  <div class="bar" id="tfs"></div>
-  <div class="bar" id="inds"></div>
-  <div class="bar" id="tools">
-    <button data-t="hline">― Level</button><button data-t="trend">╱ Trend</button><button data-t="rect">▭ Zone</button><button data-t="fib">Fib</button>
-    <button id="delSel" disabled>ဖျက်</button><button id="delAll">အကုန်ဖျက်</button>
+  <div class="screen">
+    <div class="toolbar" id="toolbar">
+      <button data-panel="p-tf" id="tfNow">5m ▾</button>
+      <button data-panel="p-ind">Indicator</button>
+      <button data-panel="p-draw">✏️ ဆွဲ</button>
+      <button data-panel="p-alert" id="bell">🔔 သတိပေး</button>
+      <button data-panel="p-order">SL/TP</button>
+    </div>
+    <div class="chartbox"><div id="main"></div><canvas id="draw"></canvas>
+      <div class="hint" id="hint" hidden></div>
+      <button id="delSel" hidden>🗑 ဒီမျဉ်း ဖျက်</button>
+    </div>
+    <div id="rsi" class="sub" hidden></div>
+    <div id="macd" class="sub" hidden></div>
+    <div class="trade">
+    <button class="sell" id="sellBtn">SELL<small id="bid">—</small></button>
+    <label>Lot<input id="lots" type="number" inputmode="decimal" step="0.01" min="0.01" value="0.10"></label>
+    <button class="buy" id="buyBtn">BUY<small id="ask">—</small></button>
   </div>
-  <div class="hint" id="hint" hidden></div>
-  <div class="chartbox"><div id="main"></div><canvas id="draw"></canvas></div>
-  <div id="rsi" class="sub" hidden></div>
-  <div id="macd" class="sub" hidden></div>
-  <div class="card">
+  </div>
+  <div id="open"></div>
+
+  <div id="sheet" hidden>
+    <div class="row"><b id="sheetTitle"></b><button id="sheetClose">✕</button></div>
+    <div class="panel" id="p-tf"><div class="bar wrap" id="tfs"></div></div>
+    <div class="panel" id="p-ind"><div class="bar wrap" id="inds"></div></div>
+    <div class="panel" id="p-draw"><div class="bar wrap" id="tools">
+    <button data-t="hline">― Level</button><button data-t="trend">╱ Trend</button><button data-t="rect">▭ Zone</button><button data-t="fib">Fib</button>
+    <button id="delAll">အကုန်ဖျက်</button>
+  </div></div>
+    <div class="panel" id="p-alert">
+      <div class="card">
     <div class="row"><b>🔔 Price action သတိပေး</b><span class="seg"><button id="alText">စာ</button><button id="alVoice">🔊 အသံ</button></span></div>
     <div class="muted">Price action ပေါ်ရင် သတိပေးမယ့် timeframe (Gold + BTC)</div>
     <div class="bar" id="alTfs"></div>
     <div id="outlook" class="muted"></div>
     <div id="alerts"></div>
   </div>
-  <div class="trade">
-    <button class="sell" id="sellBtn">SELL<small id="bid">—</small></button>
-    <label>Lot<input id="lots" type="number" inputmode="decimal" step="0.01" min="0.01" value="0.10"></label>
-    <button class="buy" id="buyBtn">BUY<small id="ask">—</small></button>
-  </div>
-  <div class="grid">
+      <div class="card zones" id="zones" hidden></div>
+    </div>
+    <div class="panel" id="p-order">
+      <div class="grid">
     <label>Stop Loss<div class="pick"><input id="sl" type="number" inputmode="decimal" step="any" placeholder="ဈေး"><button data-pick="sl">⌖</button></div></label>
     <label>Take Profit<div class="pick"><input id="tp" type="number" inputmode="decimal" step="any" placeholder="ဈေး"><button data-pick="tp">⌖</button></div></label>
     <label>Pending ဈေး<div class="pick"><input id="pend" type="number" inputmode="decimal" step="any" placeholder="ဗလာ = Market"><button data-pick="pend">⌖</button></div></label>
@@ -54,9 +72,11 @@
     <label>Setup<input id="setup" list="setups" placeholder="Breakout…" maxlength="40"></label>
     <label>စိတ်အခြေအနေ<select id="emotion"><option value="">—</option><option>အေးဆေး</option><option>ယုံကြည်</option><option>စိုးရိမ်</option><option>FOMO</option><option>လက်စားချေ</option></select></label>
   </div>
-  <datalist id="setups"><option>Breakout</option><option>Pullback</option><option>Reversal</option><option>S/R bounce</option><option>Order block</option><option>News</option></datalist>
-  <textarea id="note" rows="2" placeholder="ဘာကြောင့် ဝင်တာလဲ (မှတ်ချက်)" maxlength="500"></textarea>
-  <div id="open"></div>
+      <datalist id="setups"><option>Breakout</option><option>Pullback</option><option>Reversal</option><option>S/R bounce</option><option>Order block</option><option>News</option></datalist>
+      <textarea id="note" rows="2" placeholder="ဘာကြောင့် ဝင်တာလဲ (မှတ်ချက်)" maxlength="500"></textarea>
+      <button class="wide" data-done>ပြီးပြီ</button>
+    </div>
+  </div>
 </section>
 
 <section id="tab-journal" class="tab" hidden>

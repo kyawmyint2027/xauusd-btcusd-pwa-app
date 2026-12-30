@@ -39,10 +39,10 @@
   const mids = {};
   let picking = null, loadId = 0, loaded = false;
   const view = window.ChartView({ main: $('main'), canvas: $('draw'), rsi: $('rsi'), macd: $('macd') }, {
-    changed: d => { ui.drawings[ui.symbol] = d; save(); $('delSel').disabled = true; },
+    changed: d => { ui.drawings[ui.symbol] = d; save(); $('delSel').hidden = true; },
     toolDone: () => setTool(null),
-    selected: yes => { $('delSel').disabled = !yes; },
-    picked: price => { $(picking).value = price.toFixed(2); setTool(null); }
+    selected: yes => { $('delSel').hidden = !yes; },
+    picked: price => { $(picking).value = price.toFixed(2); setTool(null); sheet('p-order'); }
   });
 
   function setTool(t, pickFor) {
@@ -50,7 +50,17 @@
     view.setTool(t);
     document.querySelectorAll('#tools [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     const hint = { hline: 'Chart ပေါ် ၁ ချက်နှိပ်ပါ', trend: 'အမှတ် ၂ ခု နှိပ်ပါ', rect: 'ထောင့် ၂ ခု နှိပ်ပါ', fib: 'Swing အစ၊ ပြီးရင် အဆုံး ကို နှိပ်ပါ', pick: 'ဈေးနှုန်းယူဖို့ chart ပေါ် နှိပ်ပါ' }[t];
-    $('hint').hidden = !hint; $('hint').textContent = hint || ''; $('delSel').disabled = true;
+    $('hint').hidden = !hint; $('hint').textContent = hint || ''; $('delSel').hidden = true;
+  }
+
+  /* One pop-up panel at a time, so the chart stays clear. */
+  const TITLES = { 'p-tf': 'Timeframe', 'p-ind': 'Indicator', 'p-draw': 'ဆွဲကိရိယာ', 'p-alert': 'သတိပေးချက်', 'p-order': 'SL / TP / Pending' };
+  function sheet(id) {
+    $('sheet').hidden = !id;
+    document.querySelectorAll('.panel').forEach(p => { p.hidden = p.id !== id; });
+    document.querySelectorAll('[data-panel]').forEach(b => b.classList.toggle('on', b.dataset.panel === id));
+    if (id) $('sheetTitle').textContent = TITLES[id];
+    if (id === 'p-alert') $('bell').classList.remove('new');
   }
 
   async function loadChart() {
@@ -168,6 +178,7 @@
     if (ui.alText) {
       alerts.unshift({ time: Date.now(), title, detail }); alerts = alerts.slice(0, 10);
       drawAlerts(); toast('🔔 ' + title);
+      if ($('p-alert').hidden || $('sheet').hidden) $('bell').classList.add('new');
     }
     if (ui.alVoice) { beep(); speak(title, en); }
   }
@@ -441,6 +452,7 @@
     $('sBtc').value = s.spread.BTCUSD; $('sCom').value = s.commission; $('risk').value = s.riskPct;
   }
   function tab(name) {
+    sheet(null);
     document.querySelectorAll('.tab').forEach(s => { s.hidden = s.id !== 'tab-' + name; });
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
     if (name === 'journal') drawList();
@@ -450,6 +462,7 @@
   }
   function marks() {
     document.querySelectorAll('#symbols button').forEach(b => b.classList.toggle('on', b.dataset.s === ui.symbol));
+    $('tfNow').textContent = ui.tf + ' ▾';
     document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', b.dataset.tf === ui.tf));
     document.querySelectorAll('#inds button').forEach(b => b.classList.toggle('on', !!ui.ind[b.dataset.i]));
   }
@@ -491,12 +504,17 @@
     .map(([k, n]) => `<button data-i="${k}">${n}</button>`).join('');
   const on = (id, fn) => $(id).addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) fn(b); });
   on('symbols', b => { ui.symbol = b.dataset.s; ['sl', 'tp', 'pend'].forEach(i => { $(i).value = ''; }); marks(); save(); render(); loadChart(); drawZones(); updateZones(); });
-  on('tfs', b => { if (b.id === 'tfMore') return chooseTfs(); ui.tf = b.dataset.tf; marks(); save(); loadChart(); });
-  on('inds', b => { ui.ind[b.dataset.i] = !ui.ind[b.dataset.i]; view.setIndicators(ui.ind); applyTheme(); marks(); alertMarks(); save(); });
-  document.querySelectorAll('#tools [data-t]').forEach(b => { b.onclick = () => setTool(b.classList.contains('on') ? null : b.dataset.t); });
-  document.querySelectorAll('[data-pick]').forEach(b => { b.onclick = ev => { ev.preventDefault(); setTool('pick', b.dataset.pick); document.querySelector('.chartbox').scrollIntoView({ block: 'center' }); }; });
+  on('tfs', b => { sheet(null); if (b.id === 'tfMore') return chooseTfs(); ui.tf = b.dataset.tf; marks(); save(); loadChart(); });
+  on('inds', b => { ui.ind[b.dataset.i] = !ui.ind[b.dataset.i]; view.setIndicators(ui.ind); applyTheme(); marks(); save(); });
+  document.querySelectorAll('#tools [data-t]').forEach(b => { b.onclick = () => { setTool(b.classList.contains('on') ? null : b.dataset.t); sheet(null); }; });
+  document.querySelectorAll('[data-pick]').forEach(b => { b.onclick = ev => { ev.preventDefault(); sheet(null); setTool('pick', b.dataset.pick); window.scrollTo(0, 0); }; });
   $('delSel').onclick = () => view.removeSelected();
   $('delAll').onclick = () => { if (confirm('ဒီ symbol ရဲ့ ဆွဲထားတာ အကုန်ဖျက်မလား?')) view.clearDrawings(); };
+  document.querySelectorAll('[data-panel]').forEach(b => { b.onclick = () => sheet(b.classList.contains('on') ? null : b.dataset.panel); });
+  $('sheetClose').onclick = () => sheet(null);
+  document.querySelector('[data-done]').onclick = () => sheet(null);
+  const fit = () => document.documentElement.style.setProperty('--head', document.querySelector('header').offsetHeight + 'px');
+  new ResizeObserver(fit).observe(document.querySelector('header'));
   $('buyBtn').onclick = () => order('buy');
   $('sellBtn').onclick = () => order('sell');
   $('risk').onchange = () => { const v = num('risk'); if (v > 0) { state.settings.riskPct = v; save(); } };
@@ -561,7 +579,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else tick(); });
 
   for (const sym in E.SYMBOLS) if (![...state.positions, ...state.pending].some(p => p.symbol === sym)) window.Feed.release(sym);
-  view.setIndicators(ui.ind); marks(); fillSettings(); tab('chart'); render();
+  view.setIndicators(ui.ind); applyTheme(); marks(); alertMarks(); fillSettings(); tab('chart'); render();
   loadChart(); updateZones(); setInterval(tick, 1500);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
