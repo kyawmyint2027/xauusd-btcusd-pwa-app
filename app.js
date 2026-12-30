@@ -42,14 +42,27 @@
     changed: d => { ui.drawings[ui.symbol] = d; save(); $('delSel').hidden = true; },
     toolDone: () => setTool(null),
     selected: yes => { $('delSel').hidden = !yes; },
+    redraw: () => { lineKey = ''; render(); },
+    dragged: (drag, price) => moveLevel(drag, price),
     picked: price => { $(picking).value = price.toFixed(2); setTool(null); sheet('p-order'); }
   });
+
+  /* A dragged chart line: SL, TP, or the entry line (which creates whichever side it was pulled to). */
+  function moveLevel(drag, price) {
+    const p = state.positions.find(x => x.id === drag.id);
+    if (p && fresh(p.symbol)) {
+      const v = E.round(price), kind = drag.kind === 'entry' ? ((v - p.entry) * (p.side === 'buy' ? 1 : -1) > 0 ? 'tp' : 'sl') : drag.kind;
+      const err = E.modify(state, p.id, kind === 'sl' ? v : p.sl, kind === 'tp' ? v : p.tp, mids[p.symbol]);
+      toast(err || `${kind.toUpperCase()} → ${v.toFixed(2)}`);
+    } else if (p) toast('ဈေးနှုန်း အသစ် မရသေးပါဘူး');
+    lineKey = ''; save(); render();
+  }
 
   function setTool(t, pickFor) {
     picking = pickFor || null;
     view.setTool(t);
     document.querySelectorAll('#tools [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-    const hint = { hline: 'Chart ပေါ် ၁ ချက်နှိပ်ပါ', trend: 'အမှတ် ၂ ခု နှိပ်ပါ', rect: 'ထောင့် ၂ ခု နှိပ်ပါ', fib: 'Swing အစ၊ ပြီးရင် အဆုံး ကို နှိပ်ပါ', pick: 'ဈေးနှုန်းယူဖို့ chart ပေါ် နှိပ်ပါ' }[t];
+    const hint = { hline: 'Chart ပေါ် ၁ ချက်နှိပ်ပါ', trend: 'လက်နဲ့ ဖိဆွဲပါ', rect: 'လက်နဲ့ ဖိဆွဲပါ', fib: 'Swing အစကနေ အဆုံးထိ ဖိဆွဲပါ', pick: 'ဈေးနှုန်းယူဖို့ chart ပေါ် နှိပ်ပါ' }[t];
     $('hint').hidden = !hint; $('hint').textContent = hint || ''; $('delSel').hidden = true;
   }
 
@@ -353,37 +366,71 @@
   function renderLines() {
     const list = [];
     for (const p of state.positions) if (p.symbol === ui.symbol) {
-      list.push({ price: p.entry, color: '#60a5fa', title: `${p.side} ${p.lots}` });
-      if (p.sl != null) list.push({ price: p.sl, color: '#ef4444', title: 'SL' });
-      if (p.tp != null) list.push({ price: p.tp, color: '#22c55e', title: 'TP' });
+      const m = mids[p.symbol] ?? p.lastMid, pl = E.floating(state, p, m);
+      const at = (kind, price) => {
+        const v = (price - p.entry) * (p.side === 'buy' ? 1 : -1) * p.lots * E.SYMBOLS[p.symbol].contract - p.fee;
+        return `${kind} ${money(v)}`;
+      };
+      list.push({ price: p.entry, color: '#60a5fa', title: `${p.side} ${p.lots}  ${money(pl)}`,
+        drag: { id: p.id, kind: 'entry', label: v => at((v - p.entry) * (p.side === 'buy' ? 1 : -1) > 0 ? 'TP' : 'SL', v) } });
+      if (p.sl != null) list.push({ price: p.sl, color: '#ef4444', title: at('SL', p.sl), drag: { id: p.id, kind: 'sl', label: v => at('SL', v) } });
+      if (p.tp != null) list.push({ price: p.tp, color: '#22c55e', title: at('TP', p.tp), drag: { id: p.id, kind: 'tp', label: v => at('TP', v) } });
     }
     for (const p of state.pending) if (p.symbol === ui.symbol) list.push({ price: p.price, color: '#fbbf24', title: `${p.side} ${p.kind}` });
     const k = JSON.stringify(list);
     if (k !== lineKey) { lineKey = k; view.setPriceLines(list); }
   }
 
-  // rebuild the cards only when orders change, so taps are not lost on every price tick
+  // rebuild the rows only when orders change, so taps are not lost on every price tick
   function renderOpen() {
     const k = JSON.stringify([state.positions.map(p => [p.id, p.sl, p.tp]), state.pending.map(p => p.id)]);
     if (k !== openKey) {
       openKey = k;
-      $('open').innerHTML =
-        state.positions.map(p => `<div class="card"><div class="row"><b><span class="${p.side === 'buy' ? 'up' : 'down'}">${p.side.toUpperCase()}</span> ${p.lots} ${p.symbol}</b><b data-pl="${p.id}"></b></div>
-          <div class="muted">Entry ${p.entry.toFixed(2)} · SL ${p.sl?.toFixed(2) ?? '—'} · TP ${p.tp?.toFixed(2) ?? '—'}</div>
-          <div class="acts"><button data-mod="${p.id}">SL/TP ပြင်</button><button data-be="${p.id}">Breakeven</button><button data-close="${p.id}">ပိတ်မယ်</button></div></div>`).join('') +
-        state.pending.map(p => `<div class="card"><div class="row"><b>${p.side.toUpperCase()} ${p.kind.toUpperCase()} ${p.lots} ${p.symbol}</b><button data-cancel="${p.id}">ဖျက်</button></div>
-          <div class="muted">@ ${p.price.toFixed(2)} · SL ${p.sl?.toFixed(2) ?? '—'} · TP ${p.tp?.toFixed(2) ?? '—'}</div></div>`).join('');
+      const total = state.positions.length > 1 ? '<div class="pos total"><span>စုစုပေါင်း အရှုံး/အမြတ်</span><b id="total"></b></div>' : '';
+      $('open').innerHTML = total +
+        state.positions.map(p => `<div class="pos"><div><b><span class="${p.side === 'buy' ? 'up' : 'down'}">${p.side.toUpperCase()}</span> ${p.lots} ${p.symbol}</b>
+          <small>SL ${p.sl?.toFixed(2) ?? '—'} · TP ${p.tp?.toFixed(2) ?? '—'}</small></div><b class="pl" data-pl="${p.id}"></b>
+          <button data-mod="${p.id}">SL/TP</button><button data-close="${p.id}">ပိတ်</button></div>`).join('') +
+        state.pending.map(p => `<div class="pos"><div><b>${p.side.toUpperCase()} ${p.kind.toUpperCase()} ${p.lots} ${p.symbol}</b>
+          <small>@ ${p.price.toFixed(2)} · SL ${p.sl?.toFixed(2) ?? '—'} · TP ${p.tp?.toFixed(2) ?? '—'}</small></div><button data-cancel="${p.id}">ဖျက်</button></div>`).join('');
     }
+    let sum = 0;
     for (const p of state.positions) {
-      const el = document.querySelector(`[data-pl="${p.id}"]`), m = mids[p.symbol] ?? p.lastMid;
-      const v = E.floating(state, p, m);
-      el.textContent = money(v); el.className = cls(v);
+      const el = document.querySelector(`[data-pl="${p.id}"]`), v = E.floating(state, p, mids[p.symbol] ?? p.lastMid);
+      sum += v;
+      el.textContent = money(v); el.className = 'pl ' + cls(v);
     }
+    if ($('total')) { $('total').textContent = money(sum); $('total').className = cls(sum); }
+  }
+
+  function editLevels(p) {
+    const step = p.symbol === 'XAUUSD' ? 1 : 50, dir = p.side === 'buy' ? 1 : -1;
+    const row = (id, label, v) => `<label>${label}<div class="pick"><button data-step="${id}:-1">−</button>
+      <input id="${id}" type="number" inputmode="decimal" step="any" value="${v?.toFixed(2) ?? ''}" placeholder="မထား"><button data-step="${id}:1">＋</button><button data-clear="${id}">✕</button></div></label>`;
+    dialog(`<b>SL / TP ပြင်မယ်</b><p class="muted">Chart ပေါ်က မျဉ်းကို လက်နဲ့ဆွဲရွှေ့လည်း ရပါတယ်</p>${row('mSl', 'Stop Loss', p.sl)}${row('mTp', 'Take Profit', p.tp)}
+      <button class="wide" id="mOk">သိမ်းမယ်</button><button class="wide" id="mBe">Breakeven (SL = entry)</button><button class="wide" data-x>မလုပ်တော့ဘူး</button>`);
+    $('dlg').querySelectorAll('[data-step]').forEach(b => {
+      b.onclick = ev => {
+        ev.preventDefault();
+        const [id, d] = b.dataset.step.split(':'), mid = mids[p.symbol];
+        // an empty box starts a few steps away on the correct side of the price
+        const start = E.round(mid + (id === 'mSl' ? -dir : dir) * step * 5);
+        $(id).value = (num(id) == null ? start : num(id) + Number(d) * step).toFixed(2);
+      };
+    });
+    $('dlg').querySelectorAll('[data-clear]').forEach(b => { b.onclick = ev => { ev.preventDefault(); $(b.dataset.clear).value = ''; }; });
+    const apply = (sl, tp) => {
+      const err = E.modify(state, p.id, sl, tp, mids[p.symbol]);
+      if (err) return toast(err);
+      $('dlg').close(); save(); render();
+    };
+    $('mOk').onclick = () => apply(num('mSl'), num('mTp'));
+    $('mBe').onclick = () => apply(p.entry, num('mTp'));
   }
 
   function onOpenClick(ev) {
     const b = ev.target.closest('button'); if (!b) return;
-    const d = b.dataset, id = Number(d.close || d.mod || d.be || d.cancel);
+    const d = b.dataset, id = Number(d.close || d.mod || d.cancel);
     if (d.cancel) { E.cancel(state, id); save(); render(); return; }
     const p = state.positions.find(x => x.id === id); if (!p) return;
     if (!fresh(p.symbol)) return toast('ဈေးနှုန်း အသစ် မရသေးပါဘူး');
@@ -391,18 +438,7 @@
       capture(p, 'out');
       const t = E.closeMarket(state, id, mids[p.symbol], Date.now());
       toast(`ပိတ်ပြီ: ${money(t.pnl)}`); drawList();
-    } else if (d.be) {
-      const err = E.modify(state, id, p.entry, p.tp, mids[p.symbol]);
-      toast(err || 'SL ကို entry ကို ရွှေ့ပြီး');
-    } else {
-      dialog(`<b>SL / TP ပြင်မယ်</b><label>SL<input id="mSl" type="number" inputmode="decimal" step="any" value="${p.sl?.toFixed(2) ?? ''}"></label>
-        <label>TP<input id="mTp" type="number" inputmode="decimal" step="any" value="${p.tp?.toFixed(2) ?? ''}"></label><button class="wide" id="mOk">သိမ်းမယ်</button><button class="wide" data-x>မလုပ်တော့ဘူး</button>`);
-      $('mOk').onclick = () => {
-        const err = E.modify(state, id, num('mSl'), num('mTp'), mids[p.symbol]);
-        if (err) return toast(err);
-        $('dlg').close(); save(); render();
-      };
-    }
+    } else editLevels(p);
     save(); render();
   }
 

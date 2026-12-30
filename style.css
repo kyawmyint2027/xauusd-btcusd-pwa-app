@@ -36,7 +36,6 @@ textarea{resize:vertical;margin-top:8px}
 .trade input{text-align:center}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .pick{display:flex;gap:4px;align-items:stretch}.pick button{margin-top:2px;flex:none}
-#open{padding:0 8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
 .card .row{margin-bottom:2px}
 .card .acts{display:flex;gap:6px;margin-top:8px}.card .acts button{flex:1}
@@ -56,7 +55,7 @@ svg{width:100%;height:120px;display:block}
 dialog p{margin-top:8px}
 .danger{color:#ef4444}
 #tab-settings p{margin-top:14px}
-#toast{position:fixed;left:12px;right:12px;bottom:calc(90px + env(safe-area-inset-bottom));max-width:496px;margin:auto;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;z-index:9}
+#toast{position:fixed;left:12px;right:12px;top:calc(var(--head,76px) + 30px);max-width:496px;margin:auto;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;z-index:9}
 dialog{margin:auto;width:calc(100% - 24px);max-width:480px;max-height:85vh;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:12px;padding:12px}
 dialog::backdrop{background:#000a}
 dialog img{width:100%;border-radius:8px;margin-top:8px}
@@ -68,3 +67,12 @@ dialog img{width:100%;border-radius:8px;margin-top:8px}
 #p-menu nav{grid-column:1/-1;border-top:1px solid var(--line);padding-top:6px}
 #tag{position:absolute;top:6px;left:8px;z-index:2;font-size:12px;color:var(--muted);pointer-events:none}
 @media (display-mode:standalone){.screen{height:calc(100vh - var(--head,76px) - env(safe-area-inset-bottom))}}
+#main,#draw{touch-action:none}
+#open{flex:none;max-height:26%;overflow-y:auto;padding:0 8px}
+.pos{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:4px 8px;margin-top:4px}
+.pos div{flex:1;min-width:0;font-size:12px}.pos small{display:block;color:var(--muted);font-size:10px}
+.pos .pl{font-size:16px;font-variant-numeric:tabular-nums}.pos button{padding:6px 9px;flex:none}
+.pos.total{justify-content:space-between;font-size:12px}
+#drawBtn{position:absolute;left:8px;bottom:34px;z-index:4;font-size:18px;padding:6px 10px;opacity:.9}
+#delSel{left:62px!important}
+dialog .pick input{min-width:0;text-align:center}dialog .pick button{min-width:38px}

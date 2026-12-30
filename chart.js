@@ -130,6 +130,7 @@
         const pts = d.pts.map(xy);
         if (pts.some(p => p.y == null || (d.type !== 'hline' && p.x == null))) return;
         const [a, b] = pts;
+        if (i === selected && d.type !== 'hline') { ctx.fillStyle = '#3b82f6'; for (const c of pts) { ctx.beginPath(); ctx.arc(c.x, c.y, 6, 0, 7); ctx.fill(); } }
         ctx.strokeStyle = i === selected ? '#3b82f6' : ink; ctx.fillStyle = ctx.strokeStyle;
         ctx.lineWidth = i === selected ? 2 : 1.3; ctx.beginPath();
         if (d.type === 'hline') { ctx.moveTo(0, a.y); ctx.lineTo(w, a.y); ctx.stroke(); ctx.fillText(d.pts[0].p.toFixed(2), 4, a.y - 3); }
@@ -150,29 +151,100 @@
     }
     (function loop() { paint(); root.requestAnimationFrame(loop); })();
 
-    // read taps ourselves: the library swallows a quick second tap as a double-tap
-    let down = null;
-    els.main.addEventListener('pointerdown', ev => { down = ev.isPrimary ? { x: ev.clientX, y: ev.clientY, t: ev.timeStamp } : null; }, true);
-    els.main.addEventListener('pointerup', ev => {
-      const d = down; down = null;
-      if (!d || !bars.length || ev.timeStamp - d.t > 600 || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 8) return;
-      const r = els.main.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
-      if (x > r.width - chart.priceScale('right').width() || y > r.height - chart.timeScale().height()) return;
-      const price = candles.coordinateToPrice(y), l = chart.timeScale().coordinateToLogical(x);
-      if (tool === 'pick') { hooks.picked(price); return; }
+    // one gesture handler: tap, drag-to-draw, move a drawing, drag an SL/TP line
+    let g = null, lineDefs = [];
+    const local = ev => { const r = els.main.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+    const inPane = p => p.x >= 0 && p.y >= 0 && p.x <= els.main.clientWidth - chart.priceScale('right').width() && p.y <= els.main.clientHeight - chart.timeScale().height();
+    function at(p) {
+      const price = candles.coordinateToPrice(p.y), l = chart.timeScale().coordinateToLogical(p.x);
+      return price == null || l == null ? null : { t: msOf(l), p: price };
+    }
+    const freeze = on => chart.applyOptions({ handleScroll: !on, handleScale: !on });
+
+    function grab(p) {
+      let line = null, best = 18;
+      lineDefs.forEach((d, i) => {
+        const y = d.drag ? candles.priceToCoordinate(d.price) : null;
+        if (y != null && Math.abs(y - p.y) < best) { best = Math.abs(y - p.y); line = i; }
+      });
+      if (line != null) return { mode: 'line', i: line, price: lineDefs[line].price };
+      const d = drawings[selected];
+      if (d) {
+        const h = d.pts.map(xy).findIndex(c => c.x != null && c.y != null && d.type !== 'hline' && Math.hypot(c.x - p.x, c.y - p.y) < 22);
+        if (h >= 0) return { mode: 'handle', d, h };
+      }
+      const i = drawings.findIndex((x, n) => n === selected && hit(x, p.x, p.y));
+      return i >= 0 ? { mode: 'move', d: drawings[i], from: at(p), pts: drawings[i].pts.map(q => Object.assign({}, q)) } : null;
+    }
+
+    els.main.addEventListener('pointerdown', ev => {
+      if (!ev.isPrimary || !bars.length) return;
+      const p = local(ev);
+      if (!inPane(p)) return;
+      let m = null;
+      if (tool && tool !== 'pick' && NEED[tool] === 2 && !draft.length) {
+        const q = at(p);
+        if (q) { draft = [q, q]; m = { mode: 'draw' }; }
+      } else if (!tool) m = grab(p);
+      g = Object.assign({ mode: 'tap', x: p.x, y: p.y, t: ev.timeStamp, moved: false }, m);
+      if (g.mode !== 'tap') freeze(true);
+    }, true);
+
+    root.addEventListener('pointermove', ev => {
+      if (!g || !ev.isPrimary) return;
+      const p = local(ev);
+      if (Math.hypot(p.x - g.x, p.y - g.y) > 8) g.moved = true;
+      const q = at(p);
+      if (!g.moved || !q) return;
+      if (g.mode === 'draw') draft[1] = q;
+      else if (g.mode === 'line') {
+        g.price = q.p;
+        priceLines[g.i].applyOptions({ price: q.p, title: lineDefs[g.i].drag.label(q.p) });
+      } else if (g.mode === 'handle') g.d.pts[g.h] = q;
+      else if (g.mode === 'move' && g.from) g.d.pts = g.pts.map(o => ({ t: o.t + q.t - g.from.t, p: o.p + q.p - g.from.p }));
+    });
+
+    function end(ev, cancelled) {
+      if (!g || !ev.isPrimary) return;
+      const done = g;
+      g = null;
+      if (done.mode !== 'tap') freeze(false);
+      if (done.mode === 'draw') {
+        if (done.moved && !cancelled) finish(draft);
+        else draft = cancelled ? [] : [draft[0]];       // a tap: wait for the second point
+        return;
+      }
+      if (done.mode === 'line') {
+        if (done.moved && !cancelled) hooks.dragged(lineDefs[done.i].drag, done.price);
+        else hooks.redraw();
+        return;
+      }
+      if (done.mode !== 'tap' && done.moved) { hooks.changed(drawings); hooks.selected(true); return; }
+      if (cancelled || done.moved || ev.timeStamp - done.t > 600) return;
+      tap(done.x, done.y);
+    }
+    root.addEventListener('pointerup', ev => end(ev, false));
+    root.addEventListener('pointercancel', ev => end(ev, true));
+
+    function finish(pts) {
+      drawings.push({ type: tool, pts: pts.slice() });
+      draft = []; tool = null;
+      hooks.changed(drawings); hooks.toolDone();
+      selected = drawings.length - 1; hooks.selected(true);    // after toolDone, which clears the selection
+    }
+    function tap(x, y) {
+      const q = at({ x, y });
+      if (tool === 'pick') { if (q) hooks.picked(q.p); return; }
       if (tool) {
-        if (price == null || l == null) return;
-        draft.push({ t: msOf(l), p: price });
-        if (draft.length === NEED[tool]) {
-          drawings.push({ type: tool, pts: draft }); draft = []; tool = null;
-          hooks.changed(drawings); hooks.toolDone();
-        }
+        if (!q) return;
+        draft.push(q);
+        if (draft.length === NEED[tool]) finish(draft);
         return;
       }
       let found = -1;
       drawings.forEach((d, i) => { if (hit(d, x, y)) found = i; });
       selected = found; hooks.selected(found >= 0);
-    });
+    }
 
     return {
       setData, update,
@@ -190,8 +262,10 @@
       removeSelected() { if (selected >= 0) drawings.splice(selected, 1); selected = -1; hooks.changed(drawings); },
       clearDrawings() { drawings = []; selected = -1; draft = []; hooks.changed(drawings); },
       setPriceLines(list) {
+        if (g && g.mode === 'line') return;       // do not rebuild under the finger
         priceLines.forEach(p => candles.removePriceLine(p));
-        priceLines = list.map(o => candles.createPriceLine({ price: o.price, color: o.color, title: o.title, lineWidth: 1, lineStyle: 2, axisLabelVisible: true }));
+        lineDefs = list;
+        priceLines = list.map(o => candles.createPriceLine({ price: o.price, color: o.color, title: o.title, lineWidth: o.drag ? 2 : 1, lineStyle: 2, axisLabelVisible: true }));
       },
       screenshot() {
         try {
