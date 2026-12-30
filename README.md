@@ -12,6 +12,7 @@
 - Market / Limit / Stop order, SL, TP, Breakeven, risk % lot calculator
 - Price action သတိပေး (pin bar, engulfing, breakout, session ဖွင့်ချိန်) စာ/အသံ ဖွင့်ပိတ်နိုင်၊ 5m/15m/30m/1h/4h တစ်ခုချင်း သို့ အကုန်
 - 1H / 4H zone စာတန်း (ဘယ် indicator သုံးကြည့်ရမလဲ အကြံပြု)
+- US အရေးကြီးသတင်း သတိပေး (၁၅ မိနစ်အလိုနဲ့ ရလဒ်ထွက်ချိန်၊ ရှင်းလင်းချက်ပါ)
 - Background အရောင် ၆ မျိုး
 - အလိုအလျောက် trade မှတ်တမ်း (chart screenshot ပါ), စာရင်းဇယား, CSV, Backup
 
