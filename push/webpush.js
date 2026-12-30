@@ -51,7 +51,8 @@ async function send(subscription, payload, keys, subject) {
       'Content-Type': 'application/octet-stream', TTL: '600', Urgency: 'high' },
     body: await encrypt(subscription, JSON.stringify(payload))
   });
-  return res.status;
+  // the push service says why it refused, e.g. {"reason":"BadJwtToken"}
+  return { status: res.status, reason: res.ok ? '' : (await res.text().catch(() => '')).slice(0, 200) };
 }
 
 export { encrypt, createKeys, vapidHeader, send, b64, unb64 };
