@@ -53,6 +53,15 @@ test('statistics', () => {
   const x = E.stats([{ pnl: 100, r: 2, closeTime: 1 }, { pnl: -50, r: -1, closeTime: 2 }], 1000);
   assert.equal(x.winRate, 50); assert.equal(x.profitFactor, 2); assert.equal(x.avgR, 0.5); assert.equal(x.maxDrawdown, 4.5);
 });
+test('demo money can be set to any amount', () => {
+  const s = fresh(); const { position } = buy(s);
+  assert.ok(E.setBalance(s, 500));
+  E.closeMarket(s, position.id, 2010, 1);
+  assert.equal(E.setBalance(s, 500), null);
+  assert.equal(s.balance, 500); assert.equal(s.settings.startBalance, 500);
+  assert.equal(E.stats(s.history, s.statsStart).curve.at(-1), 500);
+  assert.ok(E.setBalance(s, 5)); assert.ok(E.setBalance(s, NaN));
+});
 test('indicators', () => {
   assert.deepEqual(I.sma([1, 2, 3, 4], 2), [null, 1.5, 2.5, 3.5]);
   assert.deepEqual(I.ema([1, 2, 3], 2), [null, 1.5, 2.5]);

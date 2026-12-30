@@ -185,6 +185,17 @@
     return 'Asia';
   }
 
+  /* Change the demo money without losing the journal. `statsStart` keeps the equity curve
+     ending at the new balance. */
+  function setBalance(st, amount) {
+    if (!(Number.isFinite(amount) && amount >= 10 && amount <= 1e9)) return 'ငွေပမာဏ $10 ကနေ $1,000,000,000 အတွင်း ထည့်ပါ';
+    if (st.positions.length || st.pending.length) return 'ဖွင့်ထားတဲ့ order တွေ အရင်ပိတ်ပါ';
+    const net = st.history.reduce((s, t) => s + t.pnl, 0);
+    st.balance = st.settings.startBalance = round(amount);
+    st.statsStart = round(amount - net);
+    return null;
+  }
+
   function stats(trades, start) {
     const list = [...trades].sort((a, b) => a.closeTime - b.closeTime);
     const wins = list.filter(t => t.pnl > 0), losses = list.filter(t => t.pnl < 0);
@@ -212,6 +223,6 @@
   }
 
   const Engine = { SYMBOLS, DEFAULTS, newState, bidAsk, floating, margin, account, lotsForRisk, placeOrder, closeMarket,
-    modify, cancel, onBar, stopOut, stats, sessionOf, round };
+    modify, cancel, onBar, stopOut, setBalance, stats, sessionOf, round };
   if (typeof module !== 'undefined') module.exports = Engine; else root.Engine = Engine;
 })(this);
