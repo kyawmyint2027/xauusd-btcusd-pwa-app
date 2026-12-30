@@ -11,7 +11,7 @@
 
   /* ---------- storage ---------- */
   let state = load(KEY, null) || E.newState();
-  const ui = Object.assign({ symbol: 'XAUUSD', tf: '5m', ind: { ema: true }, drawings: {}, alText: false, alVoice: false, theme: 'dark', alNews: true, newsDone: [], pushUrl: '', pushOn: false, showTrade: true, alTfs: ['5m', '15m', '30m', '1h', '4h'], tfs: ['1m', '5m', '15m', '1h', '4h', '1d'] }, load(KEY + '-ui', {}));
+  const ui = Object.assign({ symbol: 'XAUUSD', tf: '5m', ind: { ema: true }, drawings: {}, alText: false, alVoice: false, theme: 'dark', alNews: true, newsDone: [], pushUrl: '', pushOn: false, pushZones: true, showTrade: true, alTfs: ['5m', '15m', '30m', '1h', '4h'], tfs: ['1m', '5m', '15m', '1h', '4h', '1d'] }, load(KEY + '-ui', {}));
   function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY + '-ui', JSON.stringify(ui)); }
@@ -364,9 +364,13 @@
     try {
       const sub = await subscription();
       if (!sub) { ui.pushOn = false; save(); return pushSay('ပြန်ဖွင့်ပေးပါ'); }
-      await server('/subscribe', { subscription: sub.toJSON(), tfs: ui.alTfs, news: ui.alNews });
-      pushSay(`✅ ဖွင့်ထားသည် · ${ui.alTfs.join(', ') || 'price action မရွေးထား'}${ui.alNews ? ' · သတင်း' : ''}`);
+      await server('/subscribe', { subscription: sub.toJSON(), tfs: ui.alTfs, news: ui.alNews, zones: ui.pushZones });
+      pushSay(`✅ ဖွင့်ထားသည် · ${ui.alTfs.join(', ') || 'price action မရွေးထား'}${ui.alNews ? ' · သတင်း' : ''}${ui.pushZones ? ' · zone/ဈေးဖွင့်' : ''}`);
     } catch (e) { pushSay('Server နဲ့ မချိတ်ရသေးပါ'); }
+  }
+  function drawZonesButton() {
+    $('pushZones').classList.toggle('on', ui.pushZones);
+    $('pushZones').textContent = '📍 Zone + ဈေးဖွင့် သတိပေး · ' + (ui.pushZones ? 'ဖွင့်' : 'ပိတ်');
   }
   async function enablePush() {
     let url;
@@ -682,6 +686,8 @@
   $('pushOn').onclick = enablePush;
   $('pushTest').onclick = testPush;
   $('pushOff').onclick = disablePush;
+  $('pushZones').onclick = () => { ui.pushZones = !ui.pushZones; save(); drawZonesButton(); syncPush(); };
+  drawZonesButton();
   syncPush();
   drawNews();
   $('menuBtn').onclick = () => sheet($('sheet').hidden ? 'p-menu' : null);

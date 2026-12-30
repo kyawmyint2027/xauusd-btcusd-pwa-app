@@ -20,6 +20,7 @@ function cleanSubscription(body) {
     if (push.unb64(s.keys.p256dh).length !== 65 || push.unb64(s.keys.auth).length !== 16) return null;
   } catch (e) { return null; }
   return { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth },
+    zones: body.zones !== false,
     tfs: (Array.isArray(body.tfs) ? body.tfs : []).filter(t => Signals.ALERT_TFS.includes(t)), news: body.news !== false };
 }
 
@@ -62,6 +63,31 @@ async function collect(memory, devices, now, feeds = { candles, news: News.load 
             body: `${up ? 'တက်' : 'ကျ'}နိုင်ခြေ ${f(target[0])} → ${f(target[1])} အထိ (ခန့်မှန်းချက်)`, tag: key + last + signal.id });
         }
       } catch (e) { errors.push(`${key}: ${e.message}`); }
+    }
+  }
+  const wantsZones = d => d.zones !== false;
+  if (devices.some(wantsZones)) {
+    const session = Signals.sessionOpen(now), today = new Date(now).toISOString().slice(0, 10) + session;
+    if (session && memory.session !== today) {
+      memory.session = today;
+      messages.push({ to: wantsZones, tag: today, title: `🕗 ${session} ဈေးဖွင့်ပြီ`,
+        body: 'Trader ကြီးတွေ ဝင်လာချိန်ပါ။ ဈေး လှုပ်ခတ်မှု များနိုင်ပါတယ်' });
+    }
+    memory.zones = memory.zones || {};
+    for (const symbol of SYMBOLS) {
+      // one memory per symbol, so the same price is not announced again by the other timeframe
+      const seen = (memory.zones[symbol] || []).filter(z => now - z.at < 6 * 3600e3);
+      for (const tf of ['4h', '1h']) {
+        try {
+          const z = Signals.approach(await feeds.candles(symbol, tf), Timeframes.minutes(tf) * 60e3, now);
+          if (!z || seen.some(x => Math.abs(x.level - z.level) <= z.atr * 0.5)) continue;
+          seen.push({ level: z.level, at: now });
+          messages.push({ to: wantsZones, tag: symbol + tf + 'zone' + now,
+            title: `📍 ${symbol} ${z.support ? 'Support' : 'Resistance'} zone ရောက်ပြီ (${tf})`,
+            body: `ဈေး ${f(z.price)} · zone ${f(z.level)} (${z.touches} ခါ လှည့်ဖူး)\nPrice action ပေါ်မပေါ် စောင့်ကြည့်ပါ (ခန့်မှန်းချက်)` });
+        } catch (e) { errors.push(`${symbol}${tf} zone: ${e.message}`); }
+      }
+      memory.zones[symbol] = seen;
     }
   }
   if (devices.some(d => d.news)) {
