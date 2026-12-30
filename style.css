@@ -1,7 +1,7 @@
 :root{--bg:#0e1116;--card:#151a22;--field:#1a202a;--line:#27303d;--text:#e6eaf0;--muted:#8b95a5}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-body{background:var(--bg);color:var(--text);font:14px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;padding-bottom:calc(64px + env(safe-area-inset-bottom));max-width:520px;margin:auto}
+body{background:var(--bg);color:var(--text);font:14px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;padding-bottom:env(safe-area-inset-bottom);max-width:520px;margin:auto}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(6px + env(safe-area-inset-top)) 10px 6px;border-bottom:1px solid var(--line)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .quote{text-align:right;min-width:0}.quote b{font-size:20px;display:block;font-variant-numeric:tabular-nums}.quote small{color:var(--muted);font-size:10px;display:block}
@@ -15,14 +15,11 @@ button.on{background:#2563eb;border-color:#2563eb;color:#fff}
 #tab-chart{padding:0}
 .bar{display:flex;gap:6px;overflow-x:auto;margin-bottom:6px;white-space:nowrap}
 .bar button{flex:none;padding:5px 9px;font-size:12px}
-.screen{display:flex;flex-direction:column;height:calc(100vh - var(--head,76px) - 64px - env(safe-area-inset-bottom));height:calc(100dvh - var(--head,76px) - 64px - env(safe-area-inset-bottom));min-height:420px}
-.toolbar{display:grid;grid-template-columns:repeat(5,auto);gap:4px;padding:6px 8px}
-.toolbar button{padding:6px 2px;font-size:12px;white-space:nowrap}
-.toolbar button.new{border-color:#f59e0b;background:#b45309;color:#fff}
+.screen{display:flex;flex-direction:column;height:calc(100vh - var(--head,76px) - env(safe-area-inset-bottom));height:calc(100dvh - var(--head,76px) - env(safe-area-inset-bottom));min-height:420px}
 .chartbox{position:relative;flex:1;min-height:180px}
 .hint{position:absolute;top:6px;left:8px;right:76px;z-index:4;font-size:12px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 8px;pointer-events:none}
 #delSel{position:absolute;left:8px;bottom:34px;z-index:4}
-#sheet{position:fixed;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));max-width:520px;margin:auto;max-height:62vh;overflow-y:auto;z-index:6;background:var(--bg);border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -6px 20px #0006;padding:10px}
+#sheet{position:fixed;left:0;right:0;bottom:0;padding-bottom:env(safe-area-inset-bottom);max-width:520px;margin:auto;max-height:70vh;overflow-y:auto;z-index:6;background:var(--bg);border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -6px 20px #0006;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
 #sheet .row{margin-bottom:8px}
 .bar.wrap{flex-wrap:wrap}
 .bar.wrap button{padding:10px 14px;font-size:14px}
@@ -57,10 +54,14 @@ svg{width:100%;height:120px;display:block}
 #alTfs{flex-wrap:wrap}
 .danger{color:#ef4444}
 #tab-settings p{margin-top:14px}
-nav{position:fixed;bottom:0;left:0;right:0;max-width:520px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav button{background:none;border:0;border-radius:0;color:var(--muted);font-size:18px;padding:8px 0}nav span{display:block;font-size:11px}
-nav button.on{background:none;color:#60a5fa}
-#toast{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:496px;margin:auto;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;z-index:9}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(90px + env(safe-area-inset-bottom));max-width:496px;margin:auto;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;z-index:9}
 dialog{margin:auto;width:calc(100% - 24px);max-width:480px;max-height:85vh;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:12px;padding:12px}
 dialog::backdrop{background:#000a}
 dialog img{width:100%;border-radius:8px;margin-top:8px}
+#menuBtn,#sheetBack{font-size:20px;line-height:1;padding:8px 12px;flex:none}
+#menuBtn.new,#bell.new{border-color:#f59e0b;background:#b45309;color:#fff}
+#sheetTitle{flex:1}
+#p-menu,#p-menu nav{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#p-menu button{text-align:left;font-size:14px;padding:12px 10px}
+#p-menu nav{grid-column:1/-1;border-top:1px solid var(--line);padding-top:6px}
+#tag{position:absolute;top:6px;left:8px;z-index:2;font-size:12px;color:var(--muted);pointer-events:none}

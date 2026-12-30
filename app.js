@@ -54,13 +54,14 @@
   }
 
   /* One pop-up panel at a time, so the chart stays clear. */
-  const TITLES = { 'p-tf': 'Timeframe', 'p-ind': 'Indicator', 'p-draw': 'ဆွဲကိရိယာ', 'p-alert': 'သတိပေးချက်', 'p-order': 'SL / TP / Pending' };
+  const TITLES = { 'p-menu': 'Menu', 'p-tf': 'Timeframe', 'p-ind': 'Indicator', 'p-draw': 'ဆွဲကိရိယာ', 'p-alert': 'သတိပေးချက်', 'p-order': 'SL / TP / Pending' };
   function sheet(id) {
     $('sheet').hidden = !id;
     document.querySelectorAll('.panel').forEach(p => { p.hidden = p.id !== id; });
     document.querySelectorAll('[data-panel]').forEach(b => b.classList.toggle('on', b.dataset.panel === id));
     if (id) $('sheetTitle').textContent = TITLES[id];
-    if (id === 'p-alert') $('bell').classList.remove('new');
+    $('sheetBack').hidden = id === 'p-menu';
+    if (id === 'p-alert') [$('bell'), $('menuBtn')].forEach(b => b.classList.remove('new'));
   }
 
   async function loadChart() {
@@ -178,7 +179,7 @@
     if (ui.alText) {
       alerts.unshift({ time: Date.now(), title, detail }); alerts = alerts.slice(0, 10);
       drawAlerts(); toast('🔔 ' + title);
-      if ($('p-alert').hidden || $('sheet').hidden) $('bell').classList.add('new');
+      if ($('p-alert').hidden || $('sheet').hidden) [$('bell'), $('menuBtn')].forEach(b => b.classList.add('new'));
     }
     if (ui.alVoice) { beep(); speak(title, en); }
   }
@@ -462,7 +463,8 @@
   }
   function marks() {
     document.querySelectorAll('#symbols button').forEach(b => b.classList.toggle('on', b.dataset.s === ui.symbol));
-    $('tfNow').textContent = ui.tf + ' ▾';
+    $('tfNow').textContent = '⏱ Timeframe · ' + ui.tf;
+    $('tag').textContent = ui.symbol + ' · ' + ui.tf;
     document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', b.dataset.tf === ui.tf));
     document.querySelectorAll('#inds button').forEach(b => b.classList.toggle('on', !!ui.ind[b.dataset.i]));
   }
@@ -512,6 +514,8 @@
   $('delAll').onclick = () => { if (confirm('ဒီ symbol ရဲ့ ဆွဲထားတာ အကုန်ဖျက်မလား?')) view.clearDrawings(); };
   document.querySelectorAll('[data-panel]').forEach(b => { b.onclick = () => sheet(b.classList.contains('on') ? null : b.dataset.panel); });
   $('sheetClose').onclick = () => sheet(null);
+  $('menuBtn').onclick = () => sheet($('sheet').hidden ? 'p-menu' : null);
+  $('sheetBack').onclick = () => sheet('p-menu');
   document.querySelector('[data-done]').onclick = () => sheet(null);
   const fit = () => document.documentElement.style.setProperty('--head', document.querySelector('header').offsetHeight + 'px');
   new ResizeObserver(fit).observe(document.querySelector('header'));

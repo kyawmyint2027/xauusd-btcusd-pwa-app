@@ -15,6 +15,7 @@
 <body>
 <header>
   <div class="row">
+    <button id="menuBtn" aria-label="Menu">☰</button>
     <div class="seg" id="symbols"><button data-s="XAUUSD">XAUUSD</button><button data-s="BTCUSD">BTCUSD</button></div>
     <div class="quote"><b id="price">—</b><small id="status">ချိတ်ဆက်နေသည်…</small></div>
   </div>
@@ -22,31 +23,21 @@
 </header>
 
 <main>
-<section id="tab-chart" class="tab">
-  <div class="screen">
-    <div class="toolbar" id="toolbar">
-      <button data-panel="p-tf" id="tfNow">5m ▾</button>
-      <button data-panel="p-ind">Indicator</button>
-      <button data-panel="p-draw">✏️ ဆွဲ</button>
-      <button data-panel="p-alert" id="bell">🔔 သတိပေး</button>
-      <button data-panel="p-order">SL/TP</button>
+<div id="sheet" hidden>
+    <div class="row"><button id="sheetBack" aria-label="Menu">☰</button><b id="sheetTitle"></b><button id="sheetClose">✕</button></div>
+    <div class="panel" id="p-menu">
+      <button data-panel="p-tf" id="tfNow">Timeframe</button>
+      <button data-panel="p-ind">📈 Indicator</button>
+      <button data-panel="p-draw">✏️ ဆွဲကိရိယာ</button>
+      <button data-panel="p-alert" id="bell">🔔 သတိပေးချက်</button>
+      <button data-panel="p-order">🎯 SL / TP / Pending</button>
+      <nav>
+        <button data-tab="chart">📊 Chart</button>
+        <button data-tab="journal">📒 မှတ်တမ်း</button>
+        <button data-tab="stats">🧮 စာရင်းဇယား</button>
+        <button data-tab="settings">⚙️ Setting</button>
+      </nav>
     </div>
-    <div class="chartbox"><div id="main"></div><canvas id="draw"></canvas>
-      <div class="hint" id="hint" hidden></div>
-      <button id="delSel" hidden>🗑 ဒီမျဉ်း ဖျက်</button>
-    </div>
-    <div id="rsi" class="sub" hidden></div>
-    <div id="macd" class="sub" hidden></div>
-    <div class="trade">
-    <button class="sell" id="sellBtn">SELL<small id="bid">—</small></button>
-    <label>Lot<input id="lots" type="number" inputmode="decimal" step="0.01" min="0.01" value="0.10"></label>
-    <button class="buy" id="buyBtn">BUY<small id="ask">—</small></button>
-  </div>
-  </div>
-  <div id="open"></div>
-
-  <div id="sheet" hidden>
-    <div class="row"><b id="sheetTitle"></b><button id="sheetClose">✕</button></div>
     <div class="panel" id="p-tf"><div class="bar wrap" id="tfs"></div></div>
     <div class="panel" id="p-ind"><div class="bar wrap" id="inds"></div></div>
     <div class="panel" id="p-draw"><div class="bar wrap" id="tools">
@@ -77,6 +68,23 @@
       <button class="wide" data-done>ပြီးပြီ</button>
     </div>
   </div>
+<section id="tab-chart" class="tab">
+  <div class="screen">
+    <div class="chartbox"><div id="main"></div><canvas id="draw"></canvas>
+      <span id="tag"></span>
+      <div class="hint" id="hint" hidden></div>
+      <button id="delSel" hidden>🗑 ဒီမျဉ်း ဖျက်</button>
+    </div>
+    <div id="rsi" class="sub" hidden></div>
+    <div id="macd" class="sub" hidden></div>
+    <div class="trade">
+    <button class="sell" id="sellBtn">SELL<small id="bid">—</small></button>
+    <label>Lot<input id="lots" type="number" inputmode="decimal" step="0.01" min="0.01" value="0.10"></label>
+    <button class="buy" id="buyBtn">BUY<small id="ask">—</small></button>
+  </div>
+  </div>
+  <div id="open"></div>
+
 </section>
 
 <section id="tab-journal" class="tab" hidden>
@@ -106,12 +114,7 @@
 </section>
 </main>
 
-<nav>
-  <button data-tab="chart">📈<span>Chart</span></button>
-  <button data-tab="journal">📒<span>မှတ်တမ်း</span></button>
-  <button data-tab="stats">📊<span>စာရင်း</span></button>
-  <button data-tab="settings">⚙️<span>Setting</span></button>
-</nav>
+
 <div id="toast" hidden></div>
 <dialog id="dlg"></dialog>
 
