@@ -759,13 +759,18 @@
     if (err) return toast(err);
     save(); render(); toast('Demo ငွေ ' + money(state.balance) + ' သတ်မှတ်ပြီး');
   };
-  $('backup').onclick = () => download('demo-trader-backup.json', JSON.stringify(state), 'application/json');
+  window.Notes.init({ toast, download });
+  $('openMoney').onclick = () => tab('money');
+  $('openTrips').onclick = () => tab('trips');
+  $('mBack').onclick = $('tBack').onclick = () => tab('settings');
+  $('backup').onclick = () => download('demo-trader-backup.json', JSON.stringify(Object.assign({}, state, { book: window.Notes.data() })), 'application/json');
   $('restore').onchange = async ev => {
     const f = ev.target.files[0]; ev.target.value = '';
     if (!f || !confirm('လက်ရှိ data ကို backup နဲ့ အစားထိုးမလား?')) return;
     try {
       const s = JSON.parse(await f.text());
-      if (!validBackup(s)) throw new Error('bad');
+      if (!validBackup(s) || (s.book && !window.Notes.valid(s.book))) throw new Error('bad');
+      if (s.book) { window.Notes.replace(s.book); delete s.book; }
       await shot(null, null);
       s.settings = E.newState(s.settings).settings; s.lastSeen = s.lastSeen || {};
       state = s; openKey = lineKey = ''; save(); fillSettings(); render(); toast('ပြန်သွင်းပြီး');

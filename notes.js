@@ -1,0 +1,127 @@
+/* Daily money book and travel notes. Everything stays on this phone. */
+(function (root) {
+  'use strict';
+  const KEY = 'demo-trader-book';
+  const CURRENCIES = { KRW: '₩ ဝမ်', MMK: 'ကျပ်', USD: '$ ဒေါ်လာ' };
+  const CATEGORIES = ['အစားအသောက်', 'သွားလာရေး', 'ဈေးဝယ်', 'အိမ်ခ / ဘေလ်', 'ဖုန်း / အင်တာနက်', 'ကျန်းမာရေး', 'လွှဲငွေ', 'လစာ', 'အခြား'];
+
+  const two = n => String(n).padStart(2, '0');
+  const day = t => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+  const clock = t => { const d = new Date(t); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
+  const amount = (v, cur) => Number(v.toFixed(2)).toLocaleString('en-US') + ' ' + cur;
+  const mapUrl = e => `https://maps.apple.com/?ll=${e.lat},${e.lon}&q=${e.lat},${e.lon}`;
+
+  /* Spent and received today and this month, kept apart for each currency. */
+  function summary(money, now) {
+    const today = day(now), month = today.slice(0, 7), out = {};
+    for (const e of money) {
+      const d = day(e.t);
+      if (d.slice(0, 7) !== month) continue;
+      const s = out[e.cur] || (out[e.cur] = { todayOut: 0, todayIn: 0, monthOut: 0, monthIn: 0 });
+      const side = e.type === 'in' ? 'In' : 'Out';
+      s['month' + side] += e.amount;
+      if (d === today) s['today' + side] += e.amount;
+    }
+    return out;
+  }
+
+  /* A backup file is outside input. */
+  function valid(b) {
+    const n = Number.isFinite, str = v => typeof v === 'string';
+    return !!b && Array.isArray(b.money) && Array.isArray(b.trips) &&
+      b.money.every(e => e && n(e.id) && n(e.t) && n(e.amount) && ['in', 'out'].includes(e.type) && CURRENCIES[e.cur] && str(e.cat) && str(e.note)) &&
+      b.trips.every(e => e && n(e.id) && n(e.t) && str(e.text) && (e.lat == null || (n(e.lat) && n(e.lon))));
+  }
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const empty = () => ({ money: [], trips: [], cur: 'KRW' });
+  let book = empty();
+
+  function init({ toast, download }) {
+    const $ = id => document.getElementById(id);
+    try { const saved = JSON.parse(localStorage.getItem(KEY)); if (valid(saved)) book = saved; } catch (e) { /* start empty */ }
+    const save = () => {
+      try { localStorage.setItem(KEY, JSON.stringify(book)); return true; }
+      catch (e) { toast('ဖုန်းမှာ သိမ်းစရာနေရာ မရှိတော့ပါ'); return false; }
+    };
+    const nextId = list => list.reduce((m, e) => Math.max(m, e.id), 0) + 1;
+    const byDay = (list, row) => {
+      let last = '', html = '';
+      for (const e of [...list].sort((a, b) => b.t - a.t).slice(0, 200)) {
+        if (day(e.t) !== last) { last = day(e.t); html += `<h3>${last}</h3>`; }
+        html += row(e);
+      }
+      return html || '<p class="muted">မှတ်ထားတာ မရှိသေးပါ</p>';
+    };
+
+    function drawMoney() {
+      const sums = Object.entries(summary(book.money, Date.now()));
+      $('mSum').innerHTML = sums.map(([cur, s]) => `<div class="card"><div class="row"><b>${esc(CURRENCIES[cur])}</b></div>
+        <div>ဒီနေ့ ထွက် <b class="down">${amount(s.todayOut, cur)}</b>${s.todayIn ? ` · ဝင် <b class="up">${amount(s.todayIn, cur)}</b>` : ''}</div>
+        <div>ဒီလ ထွက် <b class="down">${amount(s.monthOut, cur)}</b>${s.monthIn ? ` · ဝင် <b class="up">${amount(s.monthIn, cur)}</b>` : ''}</div></div>`).join('');
+      $('mList').innerHTML = byDay(book.money, e => `<div class="pos"><div><b>${esc(e.cat)}</b><small>${clock(e.t)}${e.note ? ' · ' + esc(e.note) : ''}</small></div>
+        <b class="pl ${e.type === 'in' ? 'up' : 'down'}">${e.type === 'in' ? '+' : '−'}${amount(e.amount, e.cur)}</b><button data-del="${e.id}">✕</button></div>`);
+    }
+    function drawTrips() {
+      $('tList').innerHTML = byDay(book.trips, e => `<div class="pos"><div><b class="note">${esc(e.text)}</b><small>${clock(e.t)} · ${
+        e.lat != null ? `<a href="${mapUrl(e)}" target="_blank" rel="noopener">📍 မြေပုံကြည့်</a> (${e.lat}, ${e.lon})` : 'နေရာ မရ'}</small></div>
+        <button data-del="${e.id}">✕</button></div>`);
+    }
+
+    $('mCur').innerHTML = Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+    $('mCur').value = CURRENCIES[book.cur] ? book.cur : 'KRW';
+    $('mCat').innerHTML = CATEGORIES.map(c => `<option>${c}</option>`).join('');
+    function addMoney(type) {
+      const v = Number($('mAmt').value);
+      if (!(v > 0) || !Number.isFinite(v)) return toast('ငွေပမာဏ ထည့်ပါ');
+      book.cur = $('mCur').value;
+      book.money.push({ id: nextId(book.money), t: Date.now(), type, amount: v, cur: book.cur, cat: $('mCat').value, note: $('mNote').value.trim() });
+      if (!save()) return;
+      $('mAmt').value = $('mNote').value = '';
+      drawMoney(); toast(type === 'in' ? 'ဝင်ငွေ မှတ်ပြီး' : 'အသုံးစရိတ် မှတ်ပြီး');
+    }
+    $('mOut').onclick = () => addMoney('out');
+    $('mIn').onclick = () => addMoney('in');
+
+    $('tSave').onclick = () => {
+      const text = $('tText').value.trim();
+      if (!text) return toast('ဘယ်သွားနေလဲ ရေးပါ');
+      // saved at once with the time; the place is added when the phone finds it
+      const entry = { id: nextId(book.trips), t: Date.now(), text, lat: null, lon: null };
+      book.trips.push(entry);
+      if (!save()) return;
+      $('tText').value = ''; drawTrips(); toast(`${clock(entry.t)} မှာ မှတ်ပြီး · နေရာ ရှာနေသည်…`);
+      if (!navigator.geolocation) return toast('ဒီဖုန်းက နေရာ မပေးနိုင်ပါ');
+      navigator.geolocation.getCurrentPosition(p => {
+        entry.lat = +p.coords.latitude.toFixed(5); entry.lon = +p.coords.longitude.toFixed(5);
+        save(); drawTrips(); toast('နေရာပါ မှတ်ပြီး 📍');
+      }, () => toast('နေရာ မရပါ — Location ကို Allow လုပ်ပေးပါ'), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    };
+
+    const remove = (list, draw) => ev => {
+      const b = ev.target.closest('[data-del]');
+      if (!b || !confirm('ဒီ မှတ်တမ်းကို ဖျက်မလား?')) return;
+      book[list] = book[list].filter(e => e.id !== +b.dataset.del);
+      save(); draw();
+    };
+    $('mList').addEventListener('click', remove('money', drawMoney));
+    $('tList').addEventListener('click', remove('trips', drawTrips));
+
+    const csv = rows => '\ufeff' + rows.map(r => r.map(v => {
+      let s = String(v ?? '');
+      if (/^[=+\-@]/.test(s) && typeof v === 'string') s = "'" + s;      // no spreadsheet formulas
+      return '"' + s.replace(/"/g, '""') + '"';
+    }).join(',')).join('\n');
+    $('mCsv').onclick = () => download('money.csv', csv([['date', 'time', 'type', 'amount', 'currency', 'category', 'note'],
+      ...book.money.map(e => [day(e.t), clock(e.t), e.type, e.amount, e.cur, e.cat, e.note])]), 'text/csv');
+    $('tCsv').onclick = () => download('trips.csv', csv([['date', 'time', 'note', 'latitude', 'longitude'],
+      ...book.trips.map(e => [day(e.t), clock(e.t), e.text, e.lat, e.lon])]), 'text/csv');
+
+    Notes.draw = () => { drawMoney(); drawTrips(); };
+    Notes.draw();
+  }
+
+  const Notes = { init, summary, valid, mapUrl, data: () => book,
+    replace(b) { book = b; localStorage.setItem(KEY, JSON.stringify(book)); if (Notes.draw) Notes.draw(); } };
+  if (typeof module !== 'undefined') module.exports = Notes; else root.Notes = Notes;
+})(this);

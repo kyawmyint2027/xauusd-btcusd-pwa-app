@@ -79,3 +79,4 @@ dialog .pick input{min-width:0;text-align:center}dialog .pick button{min-width:3
 #logo{flex:none;border-radius:50%}
 #symbols{gap:3px}#symbols button{padding:7px 6px;font-size:12px}
 body.viewonly .trade{display:none}
+#tab-money label,#tab-money .wide,#tab-trips .wide{margin-top:8px}.note{white-space:pre-wrap;overflow-wrap:anywhere}.pos a{color:#60a5fa}
