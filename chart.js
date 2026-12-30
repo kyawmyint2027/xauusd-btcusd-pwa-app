@@ -249,6 +249,13 @@
     return {
       setData, update,
       bars: () => bars,
+      /* Back to automatic price scale and the latest candle, whatever was dragged or zoomed before. */
+      reset() {
+        chart.priceScale('right').applyOptions({ autoScale: true });
+        for (const k in subs) subs[k].chart.priceScale('right').applyOptions({ autoScale: true });
+        chart.timeScale().resetTimeScale();
+        syncSubs();
+      },
       setTheme(t) {
         theme = { layout: { background: { color: t.bg }, textColor: t.muted }, grid: { vertLines: { color: t.grid }, horzLines: { color: t.grid } },
           rightPriceScale: { borderColor: t.line }, timeScale: { borderColor: t.line } };

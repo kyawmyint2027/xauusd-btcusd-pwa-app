@@ -77,18 +77,34 @@
     if (id === 'p-alert') [$('bell'), $('menuBtn')].forEach(b => b.classList.remove('new'));
   }
 
+  // candles already seen, so switching symbol or timeframe shows them at once
+  const cache = {};
+  let loading = '';
   async function loadChart() {
-    const id = ++loadId, sym = ui.symbol, tf = ui.tf;
-    loaded = false; view.setData([], msOf(tf)); view.setDrawings(ui.drawings[sym] || []); setTool(null);
-    $('price').textContent = '—'; $('status').textContent = 'ချိတ်ဆက်နေသည်…';
+    const id = ++loadId, sym = ui.symbol, tf = ui.tf, key = sym + tf;
+    loaded = false; loading = key; setTool(null); view.setDrawings(ui.drawings[sym] || []);
+    view.setData(cache[key] ? cache[key].slice() : [], msOf(tf)); view.reset(); lineKey = '';
+    $('price').textContent = cache[key] ? cache[key][cache[key].length - 1].c.toFixed(2) : '—';
+    $('status').textContent = 'ချိတ်ဆက်နေသည်…';
     try {
       const bars = await window.Feed.klines(sym, tf, 500);
       if (id !== loadId) return;
-      view.setData(bars, msOf(tf)); loaded = true;
+      cache[key] = bars.slice();
+      view.setData(bars, msOf(tf)); view.reset(); loaded = true;
       mids[sym] = bars[bars.length - 1].c;
       render();
     } catch (e) {
       if (id === loadId) $('status').textContent = 'ဈေးနှုန်း မရပါ — internet စစ်ပါ';
+    } finally {
+      if (id === loadId) loading = '';
+    }
+  }
+  /* Fetch the other symbol's candles ahead of the first switch. */
+  async function preload() {
+    const tf = ui.tf;
+    for (const sym in E.SYMBOLS) {
+      if (cache[sym + tf]) continue;
+      try { cache[sym + tf] = await window.Feed.klines(sym, tf, 500); } catch (e) { /* loaded on switch instead */ }
     }
   }
 
@@ -120,13 +136,13 @@
         const { bars, open } = await window.Feed.live(sym, isChart ? tf : '1m');
         const c = bars[bars.length - 1].c, now = Date.now();
         mids[sym] = c; state.lastSeen[sym] = now; shut[sym] = !open;
-        if (isChart && loaded && ui.symbol === sym && ui.tf === tf) view.update(bars);
+        if (isChart && loaded && ui.symbol === sym && ui.tf === tf) { view.update(bars); cache[sym + tf] = view.bars().slice(); }
         if (!open) continue;                  // market closed: no fills, no new orders
         lastOk[sym] = now;
         report(E.onBar(state, sym, { o: c, h: c, l: c, c }, now), true);
       } catch (e) { /* retried on the next tick; status shows stale data */ }
     }
-    if (!loaded && (fresh(ui.symbol) || shut[ui.symbol])) await loadChart();
+    if (!loaded && !loading && (fresh(ui.symbol) || shut[ui.symbol])) await loadChart();
     for (const t of E.stopOut(state, mids, Date.now())) report([{ type: 'close', trade: t }], true);
     save(); render(); updateZones(); watchSignals(); watchNews();
     busy = false;
@@ -687,6 +703,6 @@
 
   for (const sym in E.SYMBOLS) if (![...state.positions, ...state.pending].some(p => p.symbol === sym)) window.Feed.release(sym);
   view.setIndicators(ui.ind); applyTheme(); marks(); alertMarks(); fillSettings(); tab('chart'); render();
-  loadChart(); updateZones(); watchNews(); setInterval(tick, 1500); setInterval(watchNews, 5000); setInterval(drawTag, 1000);
+  loadChart().then(preload); updateZones(); watchNews(); setInterval(tick, 1500); setInterval(watchNews, 5000); setInterval(drawTag, 1000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
