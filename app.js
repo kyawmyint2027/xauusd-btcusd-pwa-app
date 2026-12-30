@@ -779,7 +779,7 @@
     try {
       const s = JSON.parse(await f.text());
       if (!validBackup(s) || (s.book && !window.Notes.valid(s.book))) throw new Error('bad');
-      if (s.book) { window.Notes.replace(s.book); delete s.book; }
+      if (s.book) { await window.Notes.replace(s.book); delete s.book; }
       await shot(null, null);
       s.settings = E.newState(s.settings).settings; s.lastSeen = s.lastSeen || {};
       state = s; openKey = lineKey = ''; save(); fillSettings(); render(); toast('ပြန်သွင်းပြီး');

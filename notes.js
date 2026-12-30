@@ -48,13 +48,34 @@
   const empty = () => ({ money: [], trips: [], cur: 'KRW' });
   let book = empty();
 
-  function init({ toast, download }) {
+  /* The book lives in IndexedDB, which holds years of entries (localStorage stops at a few MB). */
+  function db(mode, run) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open(KEY, 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kv');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('kv', mode), request = run(tx.objectStore('kv'));
+        tx.oncomplete = () => { open.result.close(); resolve(request.result); };
+        tx.onabort = tx.onerror = () => { open.result.close(); reject(tx.error); };
+      };
+    });
+  }
+  const write = () => db('readwrite', s => s.put(book, 'book'));
+  async function read() {
+    const stored = await db('readonly', s => s.get('book'));
+    if (valid(stored)) { book = stored; return; }
+    // entries saved by the first version of this page move over once
+    let old = null;
+    try { old = JSON.parse(localStorage.getItem(KEY)); } catch (e) { old = null; }
+    if (valid(old)) { book = old; await write(); localStorage.removeItem(KEY); }
+  }
+
+  async function init({ toast, download }) {
     const $ = id => document.getElementById(id);
-    try { const saved = JSON.parse(localStorage.getItem(KEY)); if (valid(saved)) book = saved; } catch (e) { /* start empty */ }
-    const save = () => {
-      try { localStorage.setItem(KEY, JSON.stringify(book)); return true; }
-      catch (e) { toast('ဖုန်းမှာ သိမ်းစရာနေရာ မရှိတော့ပါ'); return false; }
-    };
+    // nothing can be added until the saved book is in memory, so it is never overwritten by an empty one
+    try { await read(); } catch (e) { return toast('စာရင်း ဖွင့်မရပါ — app ကို ပိတ်ပြီး ပြန်ဖွင့်ပါ'); }
+    const save = () => write().then(() => true, () => { toast('ဖုန်းမှာ သိမ်းစရာနေရာ မရှိတော့ပါ'); return false; });
     const nextId = list => list.reduce((m, e) => Math.max(m, e.id), 0) + 1;
     // ask the phone not to clear this app's data when it runs short of space
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -90,25 +111,25 @@
     $('mCur').innerHTML = Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
     $('mCur').value = CURRENCIES[book.cur] ? book.cur : 'KRW';
     $('mCat').innerHTML = CATEGORIES.map(c => `<option>${c}</option>`).join('');
-    function addMoney(type) {
+    async function addMoney(type) {
       const v = Number($('mAmt').value);
       if (!(v > 0) || !Number.isFinite(v)) return toast('ငွေပမာဏ ထည့်ပါ');
       book.cur = $('mCur').value;
       book.money.push({ id: nextId(book.money), t: Date.now(), type, amount: v, cur: book.cur, cat: $('mCat').value, note: $('mNote').value.trim() });
-      if (!save()) return;
+      if (!await save()) return;
       $('mAmt').value = $('mNote').value = '';
       drawMoney(); toast(type === 'in' ? 'ဝင်ငွေ မှတ်ပြီး' : 'အသုံးစရိတ် မှတ်ပြီး');
     }
     $('mOut').onclick = () => addMoney('out');
     $('mIn').onclick = () => addMoney('in');
 
-    $('tSave').onclick = () => {
+    $('tSave').onclick = async () => {
       const text = $('tText').value.trim();
       if (!text) return toast('ဘယ်သွားနေလဲ ရေးပါ');
       // saved at once with the time; the place is added when the phone finds it
       const entry = { id: nextId(book.trips), t: Date.now(), text, lat: null, lon: null };
       book.trips.push(entry);
-      if (!save()) return;
+      if (!await save()) return;
       $('tText').value = ''; drawTrips(); toast(`${clock(entry.t)} မှာ မှတ်ပြီး · နေရာ ရှာနေသည်…`);
       if (!navigator.geolocation) return toast('ဒီဖုန်းက နေရာ မပေးနိုင်ပါ');
       navigator.geolocation.getCurrentPosition(p => {
@@ -143,6 +164,6 @@
   }
 
   const Notes = { init, summary, months, valid, mapUrl, data: () => book,
-    replace(b) { book = b; localStorage.setItem(KEY, JSON.stringify(book)); if (Notes.draw) Notes.draw(); } };
+    async replace(b) { book = b; await write(); if (Notes.draw) Notes.draw(); } };
   if (typeof module !== 'undefined') module.exports = Notes; else root.Notes = Notes;
 })(this);
