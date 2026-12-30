@@ -11,7 +11,7 @@
 
   /* ---------- storage ---------- */
   let state = load(KEY, null) || E.newState();
-  const ui = Object.assign({ symbol: 'XAUUSD', tf: '5m', ind: { ema: true }, drawings: {}, alText: false, alVoice: false, theme: 'dark', tfs: ['1m', '5m', '15m', '1h', '4h', '1d'] }, load(KEY + '-ui', {}));
+  const ui = Object.assign({ symbol: 'XAUUSD', tf: '5m', ind: { ema: true }, drawings: {}, alText: false, alVoice: false, theme: 'dark', alTfs: ['5m', '15m', '30m', '1h', '4h'], tfs: ['1m', '5m', '15m', '1h', '4h', '1d'] }, load(KEY + '-ui', {}));
   function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY + '-ui', JSON.stringify(ui)); }
@@ -104,7 +104,7 @@
     }
     if (!loaded && (fresh(ui.symbol) || shut[ui.symbol])) await loadChart();
     for (const t of E.stopOut(state, mids, Date.now())) report([{ type: 'close', trade: t }], true);
-    save(); render(); updateZones();
+    save(); render(); updateZones(); watchSignals();
     busy = false;
   }
 
@@ -142,7 +142,8 @@
 
   /* ---------- alerts ---------- */
   const S = window.Signals;
-  let seenBar = '', seenSession = '', alerts = [], audio = null;
+  let seenSession = '', alerts = [], audio = null, watchBusy = false, watchAt = 0;
+  const seenBars = {};
 
   function beep() {
     if (!audio) return;
@@ -165,13 +166,51 @@
   }
   function announce(title, detail, en) {
     if (ui.alText) {
-      alerts.unshift({ time: Date.now(), title, detail }); alerts = alerts.slice(0, 5);
+      alerts.unshift({ time: Date.now(), title, detail }); alerts = alerts.slice(0, 10);
       drawAlerts(); toast('🔔 ' + title);
     }
     if (ui.alVoice) { beep(); speak(title, en); }
   }
   function drawAlerts() {
     $('alerts').innerHTML = !ui.alText ? '' : alerts.map(a => `<div class="alert"><b>${esc(a.title)}</b> <span class="muted">${when(a.time)}</span><br>${esc(a.detail)}</div>`).join('');
+  }
+  /* Check each chosen timeframe on both symbols whenever a candle closes. */
+  async function watchSignals() {
+    if (watchBusy || document.hidden || (!ui.alText && !ui.alVoice) || Date.now() - watchAt < 10e3) return;
+    watchBusy = true; watchAt = Date.now();
+    for (const tf of S.ALERT_TFS) {
+      for (const sym in E.SYMBOLS) {
+        const key = sym + tf, ms = msOf(tf);
+        if (!ui.alTfs.includes(tf) || !S.due(seenBars[key], ms, Date.now())) continue;
+        try {
+          const closed = S.closedBars(await window.Feed.klines(sym, tf, 200), ms, Date.now());
+          if (!closed.length || !ui.alTfs.includes(tf)) continue;
+          const last = closed[closed.length - 1].t, before = seenBars[key];
+          seenBars[key] = last;
+          // silent on the first look, and for candles that closed long ago
+          if (before == null || before === last || Date.now() - (last + ms) > Math.max(ms, 120e3)) continue;
+          const o = S.outlook(closed), f = x => x.toFixed(2);
+          for (const sig of S.detect(closed)) {
+            const up = sig.dir === 'up', t = up ? o.up : o.down, back = up ? o.down[0] : o.up[0];
+            announce(`${sym} ${tf}: ${sig.name}`,
+              `${up ? 'တက်' : 'ကျ'}နိုင်ခြေ ${f(t[0])} → ${f(t[1])} အထိ · ဆန့်ကျင်ဘက်သွားရင် ${f(back)}`,
+              `${sym === 'XAUUSD' ? 'Gold' : 'Bitcoin'}, ${spoken(tf)}. ${sig.say}. Possible target ${Math.round(t[0])}`);
+          }
+        } catch (e) { /* retried on the next round */ }
+      }
+    }
+    watchBusy = false;
+  }
+  const spoken = tf => ({ '5m': '5 minute', '15m': '15 minute', '30m': '30 minute', '1h': '1 hour', '4h': '4 hour' }[tf]);
+  function setAlertTfs(list) {
+    for (const k in seenBars) delete seenBars[k];
+    ui.alTfs = list; watchAt = 0;
+    // choosing a timeframe with both outputs off would stay silent, so switch both on
+    if (list.length && !ui.alText && !ui.alVoice) {
+      ui.alText = ui.alVoice = true;
+      unlockAudio(); beep(); speak('အသံသတိပေး ဖွင့်ပြီး', 'Alerts on');
+    }
+    alertMarks(); drawAlerts(); save(); render(); watchSignals();
   }
   function checkSignals() {
     const bars = view.bars();
@@ -181,16 +220,6 @@
       ? `<span class="up">တက်ရင် ${f(o.up[0])} → ${f(o.up[1])}</span> · <span class="down">ကျရင် ${f(o.down[0])} → ${f(o.down[1])}</span><br>ခန့်မှန်းချက်သာ ဖြစ်ပါတယ်၊ သေချာပေါက် မဟုတ်ပါ · ${ui.symbol} ${ui.tf}`
       : 'ပိတ်ထားပါတယ်';
     if (!ui.alText && !ui.alVoice) return;
-    const chartKey = ui.symbol + ui.tf, last = closed[closed.length - 1].t, key = chartKey + last;
-    if (seenBar.startsWith(chartKey) && seenBar !== key) {      // only candles that close while watching
-      for (const sig of S.detect(closed)) {
-        const up = sig.dir === 'up', t = up ? o.up : o.down, back = up ? o.down[0] : o.up[0];
-        announce(`${ui.symbol} ${ui.tf}: ${sig.name}`,
-          `${up ? 'တက်' : 'ကျ'}နိုင်ခြေ ${f(t[0])} → ${f(t[1])} အထိ · ဆန့်ကျင်ဘက်သွားရင် ${f(back)}`,
-          `${ui.symbol === 'XAUUSD' ? 'Gold' : 'Bitcoin'}. ${sig.say}. Possible target ${Math.round(t[0])}`);
-      }
-    }
-    seenBar = key;
     const session = S.sessionOpen(Date.now()), day = new Date().toDateString() + session;
     if (session && day !== seenSession) {
       seenSession = day;
@@ -199,6 +228,7 @@
   }
   function alertMarks() {
     $('alText').classList.toggle('on', ui.alText); $('alVoice').classList.toggle('on', ui.alVoice);
+    document.querySelectorAll('#alTfs [data-al]').forEach(b => b.classList.toggle('on', ui.alTfs.includes(b.dataset.al)));
   }
 
   /* ---------- 1h / 4h zone banner ---------- */
@@ -482,6 +512,13 @@
   };
   $('themes').innerHTML = Object.entries(THEMES).map(([k, t]) => `<button data-th="${k}" style="background:${t.bg};color:${t.text}">${t.name}</button>`).join('');
   on('themes', b => { ui.theme = b.dataset.th; applyTheme(); save(); });
+  $('alTfs').innerHTML = window.Signals.ALERT_TFS.map(t => `<button data-al="${t}">${t}</button>`).join('') +
+    '<button data-all="on">အကုန်ဖွင့်</button><button data-all="off">အကုန်ပိတ်</button>';
+  on('alTfs', b => {
+    const t = b.dataset.al;
+    if (b.dataset.all) return setAlertTfs(b.dataset.all === 'on' ? [...S.ALERT_TFS] : []);
+    setAlertTfs(ui.alTfs.includes(t) ? ui.alTfs.filter(x => x !== t) : [...ui.alTfs, t]);
+  });
   $('alText').onclick = () => { ui.alText = !ui.alText; alertMarks(); drawAlerts(); save(); render(); };
   $('alVoice').onclick = () => {
     ui.alVoice = !ui.alVoice; alertMarks(); save();

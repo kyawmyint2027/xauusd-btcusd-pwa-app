@@ -10,7 +10,7 @@
 - Candle chart (1m မှ 1d အထိ စိတ်ကြိုက် timeframe), EMA, SMA, Bollinger, RSI, MACD
 - ဆွဲကိရိယာ: Level, Trend line, Zone, Fibonacci
 - Market / Limit / Stop order, SL, TP, Breakeven, risk % lot calculator
-- Price action သတိပေး (pin bar, engulfing, breakout, session ဖွင့်ချိန်) စာ/အသံ ဖွင့်ပိတ်နိုင်
+- Price action သတိပေး (pin bar, engulfing, breakout, session ဖွင့်ချိန်) စာ/အသံ ဖွင့်ပိတ်နိုင်၊ 5m/15m/30m/1h/4h တစ်ခုချင်း သို့ အကုန်
 - 1H / 4H zone စာတန်း (ဘယ် indicator သုံးကြည့်ရမလဲ အကြံပြု)
 - Background အရောင် ၆ မျိုး
 - အလိုအလျောက် trade မှတ်တမ်း (chart screenshot ပါ), စာရင်းဇယား, CSV, Backup
