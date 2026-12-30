@@ -1,0 +1,530 @@
+(function () {
+  'use strict';
+  const E = window.Engine, $ = id => document.getElementById(id);
+  const KEY = 'demo-trader-v1';
+  const Frames = window.Timeframes, msOf = tf => Frames.minutes(tf) * 60e3;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const cls = n => (n > 0 ? 'up' : n < 0 ? 'down' : '');
+  const when = ms => new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const num = id => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
+
+  /* ---------- storage ---------- */
+  let state = load(KEY, null) || E.newState();
+  const ui = Object.assign({ symbol: 'XAUUSD', tf: '5m', ind: { ema: true }, drawings: {}, alText: false, alVoice: false, theme: 'dark', tfs: ['1m', '5m', '15m', '1h', '4h', '1d'] }, load(KEY + '-ui', {}));
+  function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY + '-ui', JSON.stringify(ui)); }
+    catch (e) { toast('သိမ်းလို့ မရပါဘူး — storage ပြည့်နေနိုင်ပါတယ်'); }
+  }
+  // chart screenshots are too big for localStorage
+  const dbp = new Promise(res => {
+    try {
+      const r = indexedDB.open(KEY, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('shots');
+      r.onsuccess = () => res(r.result); r.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+  async function shot(key, value) {
+    const db = await dbp; if (!db) return null;
+    return new Promise(res => {
+      const s = db.transaction('shots', value === undefined ? 'readonly' : 'readwrite').objectStore('shots');
+      const r = value === undefined ? s.get(key) : value === null ? s.clear() : s.put(value, key);
+      r.onsuccess = () => res(r.result); r.onerror = () => res(null);
+    });
+  }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+  /* ---------- chart ---------- */
+  const mids = {};
+  let picking = null, loadId = 0, loaded = false;
+  const view = window.ChartView({ main: $('main'), canvas: $('draw'), rsi: $('rsi'), macd: $('macd') }, {
+    changed: d => { ui.drawings[ui.symbol] = d; save(); $('delSel').disabled = true; },
+    toolDone: () => setTool(null),
+    selected: yes => { $('delSel').disabled = !yes; },
+    picked: price => { $(picking).value = price.toFixed(2); setTool(null); }
+  });
+
+  function setTool(t, pickFor) {
+    picking = pickFor || null;
+    view.setTool(t);
+    document.querySelectorAll('#tools [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    const hint = { hline: 'Chart ပေါ် ၁ ချက်နှိပ်ပါ', trend: 'အမှတ် ၂ ခု နှိပ်ပါ', rect: 'ထောင့် ၂ ခု နှိပ်ပါ', fib: 'Swing အစ၊ ပြီးရင် အဆုံး ကို နှိပ်ပါ', pick: 'ဈေးနှုန်းယူဖို့ chart ပေါ် နှိပ်ပါ' }[t];
+    $('hint').hidden = !hint; $('hint').textContent = hint || ''; $('delSel').disabled = true;
+  }
+
+  async function loadChart() {
+    const id = ++loadId, sym = ui.symbol, tf = ui.tf;
+    loaded = false; view.setData([], msOf(tf)); view.setDrawings(ui.drawings[sym] || []); setTool(null);
+    $('price').textContent = '—'; $('status').textContent = 'ချိတ်ဆက်နေသည်…';
+    try {
+      const bars = await window.Feed.klines(sym, tf, 500);
+      if (id !== loadId) return;
+      view.setData(bars, msOf(tf)); loaded = true;
+      mids[sym] = bars[bars.length - 1].c;
+      render();
+    } catch (e) {
+      if (id === loadId) $('status').textContent = 'ဈေးနှုန်း မရပါ — internet စစ်ပါ';
+    }
+  }
+
+  /* ---------- live prices ---------- */
+  const lastOk = {}, shut = {};
+  const needed = () => [...new Set([ui.symbol, ...state.positions.map(p => p.symbol), ...state.pending.map(p => p.symbol)])];
+  const fresh = sym => Date.now() - (lastOk[sym] || 0) < 10e3;
+
+  /* Replay 1m candles for the time the app was closed, so SL/TP hit meanwhile are honoured. */
+  async function catchUp(sym) {
+    const from = state.lastSeen[sym];
+    const active = () => state.positions.some(p => p.symbol === sym) || state.pending.some(p => p.symbol === sym);
+    if (!from || Date.now() - from < 90e3 || !active()) return;
+    for (const bar of await window.Feed.history(sym, from)) {
+      if (!active()) break;
+      report(E.onBar(state, sym, bar, bar.t), false);
+    }
+  }
+
+  let busy = false;
+  async function tick() {
+    if (busy || document.hidden) return;
+    busy = true;
+    const chartSym = ui.symbol, tf = ui.tf;
+    for (const sym of needed()) {
+      try {
+        if (!fresh(sym)) await catchUp(sym);
+        const isChart = sym === chartSym;
+        const { bars, open } = await window.Feed.live(sym, isChart ? tf : '1m');
+        const c = bars[bars.length - 1].c, now = Date.now();
+        mids[sym] = c; state.lastSeen[sym] = now; shut[sym] = !open;
+        if (isChart && loaded && ui.symbol === sym && ui.tf === tf) view.update(bars);
+        if (!open) continue;                  // market closed: no fills, no new orders
+        lastOk[sym] = now;
+        report(E.onBar(state, sym, { o: c, h: c, l: c, c }, now), true);
+      } catch (e) { /* retried on the next tick; status shows stale data */ }
+    }
+    if (!loaded && (fresh(ui.symbol) || shut[ui.symbol])) await loadChart();
+    for (const t of E.stopOut(state, mids, Date.now())) report([{ type: 'close', trade: t }], true);
+    save(); render(); updateZones();
+    busy = false;
+  }
+
+  function report(events, live) {
+    for (const ev of events) {
+      const t = ev.trade;
+      if (ev.type === 'open') { toast(`Pending ဝင်ပြီ: ${t.side.toUpperCase()} ${t.symbol} @ ${t.entry.toFixed(2)}`); capture(t, 'in'); }
+      else { toast(`${t.reason.toUpperCase()} ပိတ်ပြီ: ${t.symbol} ${money(t.pnl)}`); if (live) capture(t, 'out'); }
+      if (ev.type === 'close') drawList();
+    }
+  }
+  function capture(t, kind) {
+    if (t.symbol !== ui.symbol || !loaded) return;
+    const img = view.screenshot();
+    if (img) shot(`${t.id}-${kind}`, img);
+  }
+
+  /* ---------- background colour ---------- */
+  const dark = (name, bg, card, field, line, grid) => ({ name, bg, card, field, line, grid, text: '#e6eaf0', muted: '#93a0b3', ink: '#fbbf24' });
+  const THEMES = {
+    dark: dark('အနက်ပြာမှိုင်း', '#0e1116', '#151a22', '#1a202a', '#27303d', '#1b212b'),
+    black: dark('အနက်', '#000000', '#0c0c0c', '#171717', '#2a2a2a', '#171717'),
+    navy: dark('အပြာရင့်', '#0a1633', '#102045', '#162a57', '#294073', '#162750'),
+    green: dark('အစိမ်းရင့်', '#07201a', '#0d2d25', '#123a30', '#215446', '#12362d'),
+    purple: dark('ခရမ်းရင့်', '#180f2e', '#22163f', '#2c1d50', '#443070', '#291b4a'),
+    light: { name: 'အဖြူ', bg: '#ffffff', card: '#f4f6f9', field: '#eef1f5', line: '#d5dbe3', grid: '#eceff3', text: '#111827', muted: '#5b6573', ink: '#b45309' }
+  };
+  function applyTheme() {
+    const t = THEMES[ui.theme] || THEMES.dark;
+    for (const k of ['bg', 'card', 'field', 'line', 'text', 'muted']) document.documentElement.style.setProperty('--' + k, t[k]);
+    document.querySelector('meta[name=theme-color]').content = t.bg;
+    view.setTheme(t);
+    document.querySelectorAll('#themes button').forEach(b => b.classList.toggle('on', b.dataset.th === ui.theme));
+  }
+
+  /* ---------- alerts ---------- */
+  const S = window.Signals;
+  let seenBar = '', seenSession = '', alerts = [], audio = null;
+
+  function beep() {
+    if (!audio) return;
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(audio.destination);
+    o.start(); o.stop(audio.currentTime + 0.25);
+  }
+  // iPhone only allows sound after a tap, so this is also called from the toggle
+  function speak(my, en) {
+    if (!('speechSynthesis' in window)) return;
+    const burmese = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith('my'));
+    const u = new SpeechSynthesisUtterance(burmese ? my : en);
+    if (burmese) u.voice = burmese; else u.lang = 'en-US';
+    speechSynthesis.speak(u);
+  }
+  function unlockAudio() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!audio && AC) audio = new AC();
+    if (audio && audio.state === 'suspended') audio.resume();
+  }
+  function announce(title, detail, en) {
+    if (ui.alText) {
+      alerts.unshift({ time: Date.now(), title, detail }); alerts = alerts.slice(0, 5);
+      drawAlerts(); toast('🔔 ' + title);
+    }
+    if (ui.alVoice) { beep(); speak(title, en); }
+  }
+  function drawAlerts() {
+    $('alerts').innerHTML = !ui.alText ? '' : alerts.map(a => `<div class="alert"><b>${esc(a.title)}</b> <span class="muted">${when(a.time)}</span><br>${esc(a.detail)}</div>`).join('');
+  }
+  function checkSignals() {
+    const bars = view.bars();
+    if (!loaded || bars.length < 31) { $('outlook').textContent = ''; return; }
+    const closed = bars.slice(0, -1), o = S.outlook(closed), f = x => x.toFixed(2);
+    $('outlook').innerHTML = ui.alText || ui.alVoice
+      ? `<span class="up">တက်ရင် ${f(o.up[0])} → ${f(o.up[1])}</span> · <span class="down">ကျရင် ${f(o.down[0])} → ${f(o.down[1])}</span><br>ခန့်မှန်းချက်သာ ဖြစ်ပါတယ်၊ သေချာပေါက် မဟုတ်ပါ · ${ui.symbol} ${ui.tf}`
+      : 'ပိတ်ထားပါတယ်';
+    if (!ui.alText && !ui.alVoice) return;
+    const chartKey = ui.symbol + ui.tf, last = closed[closed.length - 1].t, key = chartKey + last;
+    if (seenBar.startsWith(chartKey) && seenBar !== key) {      // only candles that close while watching
+      for (const sig of S.detect(closed)) {
+        const up = sig.dir === 'up', t = up ? o.up : o.down, back = up ? o.down[0] : o.up[0];
+        announce(`${ui.symbol} ${ui.tf}: ${sig.name}`,
+          `${up ? 'တက်' : 'ကျ'}နိုင်ခြေ ${f(t[0])} → ${f(t[1])} အထိ · ဆန့်ကျင်ဘက်သွားရင် ${f(back)}`,
+          `${ui.symbol === 'XAUUSD' ? 'Gold' : 'Bitcoin'}. ${sig.say}. Possible target ${Math.round(t[0])}`);
+      }
+    }
+    seenBar = key;
+    const session = S.sessionOpen(Date.now()), day = new Date().toDateString() + session;
+    if (session && day !== seenSession) {
+      seenSession = day;
+      announce(`${session} session ဖွင့်ပြီ`, `ဈေးလှုပ်ရှားမှု များတတ်ပါတယ်။ အပေါ် ${f(o.up[0])} · အောက် ${f(o.down[0])}`, `${session} session is open`);
+    }
+  }
+  function alertMarks() {
+    $('alText').classList.toggle('on', ui.alText); $('alVoice').classList.toggle('on', ui.alVoice);
+  }
+
+  /* ---------- 1h / 4h zone banner ---------- */
+  const zones = {};
+  let zoneBusy = false, zoneAt = 0, zoneSym = '';
+  async function updateZones() {
+    const sym = ui.symbol;
+    if (zoneBusy || document.hidden || (sym === zoneSym && Date.now() - zoneAt < 60e3)) return;
+    zoneBusy = true;
+    if (sym !== zoneSym) { zoneSym = sym; drawZones(); }
+    for (const tf of ['1h', '4h']) {
+      try {
+        const z = S.zone(await window.Feed.klines(sym, tf, 200), window.Indicators);
+        if (!z) continue;
+        const k = sym + tf, old = zones[k];
+        zones[k] = z;
+        if (old && old.id !== z.id && !shut[sym]) {
+          announce(`${sym} ${tf.toUpperCase()}: ${z.name}`, `${z.tip} · သုံးကြည့်ပါ: ${z.use.join(', ')}`,
+            `${sym === 'XAUUSD' ? 'Gold' : 'Bitcoin'} ${tf === '1h' ? 'one hour' : 'four hour'} zone changed: ${z.id.replace('-', ' ')}`);
+        }
+      } catch (e) { /* retried in a minute */ }
+    }
+    zoneAt = Date.now(); zoneBusy = false; drawZones();
+  }
+  function drawZones() {
+    const html = ['1h', '4h'].map(tf => {
+      const z = zones[ui.symbol + tf];
+      return z ? `<div class="alert"><b>${tf.toUpperCase()} · ${z.name}</b> <span class="muted">${z.trend} · RSI ${z.rsi}</span><br>👉 <span class="use">${z.use.join(' + ')}</span> သုံးကြည့်ပါ — ${z.tip}</div>` : '';
+    }).join('');
+    $('zones').innerHTML = html; $('zones').hidden = !html;
+  }
+
+  /* ---------- trading ---------- */
+  function order(side) {
+    const sym = ui.symbol;
+    if (shut[sym]) return toast('ဈေးကွက် ပိတ်ထားပါတယ်');
+    if (!fresh(sym) || !loaded) return toast('ဈေးနှုန်း အသစ် မရသေးပါဘူး');
+    const res = E.placeOrder(state, { symbol: sym, side, lots: num('lots'), sl: num('sl'), tp: num('tp'), price: num('pend'),
+      setup: $('setup').value.trim(), emotion: $('emotion').value, note: $('note').value.trim() }, mids[sym], Date.now(), mids);
+    if (res.error) return toast(res.error);
+    state.lastSeen[sym] = Date.now();
+    ['sl', 'tp', 'pend', 'note'].forEach(i => { $(i).value = ''; });
+    save(); render();
+    if (res.position) { capture(res.position, 'in'); toast(`${side.toUpperCase()} ${res.position.lots} ${sym} @ ${res.position.entry.toFixed(2)}`); }
+    else toast(`${side.toUpperCase()} ${res.pending.kind} တင်ပြီး`);
+  }
+
+  /* ---------- rendering ---------- */
+  let openKey = '', lineKey = '';
+  function render() {
+    const sym = ui.symbol, mid = mids[sym], a = E.account(state, mids);
+    $('aBal').textContent = money(a.balance); $('aEq').textContent = money(a.equity); $('aFree').textContent = money(a.free);
+    $('aEq').className = cls(a.float);
+    if (mid != null) {
+      const q = E.bidAsk(state, sym, mid);
+      $('price').textContent = mid.toFixed(2); $('bid').textContent = q.bid.toFixed(2); $('ask').textContent = q.ask.toFixed(2);
+      $('status').textContent = shut[sym] ? 'ဈေးကွက် ပိတ်ထားသည်' : fresh(sym) ? window.Feed.label(sym) : 'ဈေးနှုန်း ရပ်နေသည်';
+    } else { $('bid').textContent = $('ask').textContent = '—'; }
+    renderOpen(); renderLines(); checkSignals();
+  }
+
+  function renderLines() {
+    const list = [];
+    for (const p of state.positions) if (p.symbol === ui.symbol) {
+      list.push({ price: p.entry, color: '#60a5fa', title: `${p.side} ${p.lots}` });
+      if (p.sl != null) list.push({ price: p.sl, color: '#ef4444', title: 'SL' });
+      if (p.tp != null) list.push({ price: p.tp, color: '#22c55e', title: 'TP' });
+    }
+    for (const p of state.pending) if (p.symbol === ui.symbol) list.push({ price: p.price, color: '#fbbf24', title: `${p.side} ${p.kind}` });
+    const k = JSON.stringify(list);
+    if (k !== lineKey) { lineKey = k; view.setPriceLines(list); }
+  }
+
+  // rebuild the cards only when orders change, so taps are not lost on every price tick
+  function renderOpen() {
+    const k = JSON.stringify([state.positions.map(p => [p.id, p.sl, p.tp]), state.pending.map(p => p.id)]);
+    if (k !== openKey) {
+      openKey = k;
+      $('open').innerHTML =
+        state.positions.map(p => `<div class="card"><div class="row"><b><span class="${p.side === 'buy' ? 'up' : 'down'}">${p.side.toUpperCase()}</span> ${p.lots} ${p.symbol}</b><b data-pl="${p.id}"></b></div>
+          <div class="muted">Entry ${p.entry.toFixed(2)} · SL ${p.sl?.toFixed(2) ?? '—'} · TP ${p.tp?.toFixed(2) ?? '—'}</div>
+          <div class="acts"><button data-mod="${p.id}">SL/TP ပြင်</button><button data-be="${p.id}">Breakeven</button><button data-close="${p.id}">ပိတ်မယ်</button></div></div>`).join('') +
+        state.pending.map(p => `<div class="card"><div class="row"><b>${p.side.toUpperCase()} ${p.kind.toUpperCase()} ${p.lots} ${p.symbol}</b><button data-cancel="${p.id}">ဖျက်</button></div>
+          <div class="muted">@ ${p.price.toFixed(2)} · SL ${p.sl?.toFixed(2) ?? '—'} · TP ${p.tp?.toFixed(2) ?? '—'}</div></div>`).join('');
+    }
+    for (const p of state.positions) {
+      const el = document.querySelector(`[data-pl="${p.id}"]`), m = mids[p.symbol] ?? p.lastMid;
+      const v = E.floating(state, p, m);
+      el.textContent = money(v); el.className = cls(v);
+    }
+  }
+
+  function onOpenClick(ev) {
+    const b = ev.target.closest('button'); if (!b) return;
+    const d = b.dataset, id = Number(d.close || d.mod || d.be || d.cancel);
+    if (d.cancel) { E.cancel(state, id); save(); render(); return; }
+    const p = state.positions.find(x => x.id === id); if (!p) return;
+    if (!fresh(p.symbol)) return toast('ဈေးနှုန်း အသစ် မရသေးပါဘူး');
+    if (d.close) {
+      capture(p, 'out');
+      const t = E.closeMarket(state, id, mids[p.symbol], Date.now());
+      toast(`ပိတ်ပြီ: ${money(t.pnl)}`); drawList();
+    } else if (d.be) {
+      const err = E.modify(state, id, p.entry, p.tp, mids[p.symbol]);
+      toast(err || 'SL ကို entry ကို ရွှေ့ပြီး');
+    } else {
+      dialog(`<b>SL / TP ပြင်မယ်</b><label>SL<input id="mSl" type="number" inputmode="decimal" step="any" value="${p.sl?.toFixed(2) ?? ''}"></label>
+        <label>TP<input id="mTp" type="number" inputmode="decimal" step="any" value="${p.tp?.toFixed(2) ?? ''}"></label><button class="wide" id="mOk">သိမ်းမယ်</button><button class="wide" data-x>မလုပ်တော့ဘူး</button>`);
+      $('mOk').onclick = () => {
+        const err = E.modify(state, id, num('mSl'), num('mTp'), mids[p.symbol]);
+        if (err) return toast(err);
+        $('dlg').close(); save(); render();
+      };
+    }
+    save(); render();
+  }
+
+  const filtered = () => state.history.filter(t => !$('fSym').value || t.symbol === $('fSym').value).reverse();
+  function drawList() {
+    const list = filtered();
+    $('journal').innerHTML = list.length ? list.map(t => `<div class="card" data-id="${t.id}"><div class="row"><b><span class="${t.side === 'buy' ? 'up' : 'down'}">${t.side.toUpperCase()}</span> ${t.lots} ${t.symbol}</b><b class="${cls(t.pnl)}">${money(t.pnl)}</b></div>
+      <div class="muted">${when(t.openTime)} → ${when(t.closeTime)} · ${esc(t.reason)}${t.r != null ? ' · ' + t.r + 'R' : ''}${t.setup ? ' · ' + esc(t.setup) : ''}</div></div>`).join('')
+      : '<p class="muted">ပိတ်ပြီးသား trade မရှိသေးပါဘူး။ Trade ပိတ်တိုင်း ဒီမှာ အလိုအလျောက် ဝင်လာပါမယ်။</p>';
+  }
+
+  async function detail(id) {
+    const t = state.history.find(x => x.id === id); if (!t) return;
+    const mins = Math.max(0, Math.round((t.closeTime - t.openTime) / 60e3));
+    const rows = [['Entry → Exit', `${t.entry.toFixed(2)} → ${t.exit.toFixed(2)}`], ['SL / TP', `${t.sl?.toFixed(2) ?? '—'} / ${t.tp?.toFixed(2) ?? '—'}`],
+      ['Pips', t.pips], ['R', t.r ?? '—'], ['ကြာချိန်', mins + ' မိနစ်'], ['Session', t.session], ['အမြတ်အများဆုံး (MFE)', money(t.mfe)],
+      ['အရှုံးအများဆုံး (MAE)', money(t.mae)], ['Commission', money(t.fee)], ['Balance', money(t.balanceAfter)]];
+    dialog(`<div class="row"><b>${t.side.toUpperCase()} ${t.lots} ${t.symbol}</b><b class="${cls(t.pnl)}">${money(t.pnl)}</b></div>
+      <table>${rows.map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>
+      <label>Setup<input id="dSetup" list="setups" maxlength="40" value="${esc(t.setup)}"></label>
+      <textarea id="dNote" rows="3" maxlength="500" placeholder="သင်ခန်းစာ / မှတ်ချက်">${esc(t.note)}</textarea><div id="shots"></div>
+      <button class="wide" id="dOk">သိမ်းမယ်</button><button class="wide" data-x>ပိတ်</button>`);
+    $('dOk').onclick = () => { t.setup = $('dSetup').value.trim(); t.note = $('dNote').value.trim(); save(); drawList(); $('dlg').close(); };
+    for (const k of ['in', 'out']) {
+      const src = await shot(`${t.id}-${k}`);
+      if (src && $('shots')) { const img = new Image(); img.src = src; img.alt = k; $('shots').append(img); }
+    }
+  }
+
+  function drawStats() {
+    const s = E.stats(state.history, state.settings.startBalance);
+    if (!s.count) { $('stats').innerHTML = '<p class="muted">Trade ပိတ်ပြီးမှ စာရင်းဇယား ပေါ်ပါမယ်။</p>'; return; }
+    const lo = Math.min(...s.curve), hi = Math.max(...s.curve);
+    const pts = s.curve.map((v, i) => `${i / (s.curve.length - 1) * 300},${115 - (v - lo) / (hi - lo || 1) * 110}`).join(' ');
+    const k = (name, val, c = '') => `<div class="card"><span class="muted">${name}</span><b class="${c}">${val}</b></div>`;
+    const group = (title, key) => {
+      const g = new Map();
+      for (const t of state.history) { const n = key(t) || '—'; if (!g.has(n)) g.set(n, []); g.get(n).push(t); }
+      return `<h3>${title}</h3><table><tr><th></th><th>Trade</th><th>Win%</th><th>Net</th></tr>` + [...g].map(([n, l]) => {
+        const x = E.stats(l, state.settings.startBalance);
+        return `<tr><td>${esc(n)}</td><td>${x.count}</td><td>${x.winRate}</td><td class="${cls(x.net)}">${money(x.net)}</td></tr>`;
+      }).join('') + '</table>';
+    };
+    $('stats').innerHTML = `<div class="kpis">
+      ${k('Net P/L', money(s.net), cls(s.net))}${k('Win rate', s.winRate + '%')}${k('Trades', s.count)}
+      ${k('Profit factor', s.profitFactor === Infinity ? '∞' : s.profitFactor)}${k('Expectancy', money(s.expectancy), cls(s.expectancy))}${k('Avg R', s.avgR ?? '—')}
+      ${k('Avg win', money(s.avgWin), 'up')}${k('Avg loss', money(s.avgLoss), 'down')}${k('Max DD', s.maxDrawdown + '%')}
+      ${k('အနိုင်/အရှုံး', s.wins + ' / ' + s.losses)}${k('ဆက်တိုက်ရှုံး', s.maxLossStreak)}</div>
+      <h3>Equity curve</h3><div class="card"><svg viewBox="0 0 300 120" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#60a5fa" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>` +
+      group('နေ့စဉ်', t => new Date(t.closeTime).toLocaleDateString('en-CA')) + group('Symbol', t => t.symbol) + group('Buy / Sell', t => t.side) +
+      group('Setup', t => t.setup) + group('Session', t => t.session) + group('စိတ်အခြေအနေ', t => t.emotion);
+  }
+
+  /* ---------- files ---------- */
+  async function download(name, text, type) {
+    const file = new File([text], name, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  function csv() {
+    const cols = ['id', 'symbol', 'side', 'lots', 'openTime', 'closeTime', 'entry', 'exit', 'sl', 'tp', 'pnl', 'pips', 'r', 'fee', 'mfe', 'mae', 'reason', 'session', 'setup', 'emotion', 'note', 'balanceAfter'];
+    const cell = (t, c) => {
+      let v = c.endsWith('Time') ? new Date(t[c]).toISOString() : (t[c] ?? '');
+      if (typeof v === 'string' && /^[=+\-@]/.test(v)) v = "'" + v;      // no spreadsheet formulas
+      return '"' + String(v).replace(/"/g, '""') + '"';
+    };
+    download('trades.csv', '\ufeff' + [cols.join(','), ...filtered().map(t => cols.map(c => cell(t, c)).join(','))].join('\n'), 'text/csv');
+  }
+  /* A backup file is outside input: accept only the shapes the app itself writes. */
+  function validBackup(s) {
+    const n = Number.isFinite, opt = v => v === null || n(v);
+    const trade = t => t && n(t.id) && E.SYMBOLS[t.symbol] && ['buy', 'sell'].includes(t.side) && n(t.lots) && opt(t.sl) && opt(t.tp);
+    return s && s.v === 1 && n(s.balance) && n(s.seq) && s.settings && n(s.settings.startBalance) && n(s.settings.leverage) &&
+      Array.isArray(s.positions) && s.positions.every(t => trade(t) && n(t.entry)) &&
+      Array.isArray(s.pending) && s.pending.every(t => trade(t) && n(t.price) && ['limit', 'stop'].includes(t.kind)) &&
+      Array.isArray(s.history) && s.history.every(t => trade(t) && ['entry', 'exit', 'pnl', 'openTime', 'closeTime', 'mfe', 'mae', 'pips', 'fee', 'balanceAfter'].every(k => n(t[k])) && opt(t.r));
+  }
+
+  /* ---------- misc ui ---------- */
+  let toastTimer;
+  function toast(msg) {
+    const el = $('toast'); el.textContent = msg; el.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
+  }
+  function dialog(html) {
+    const d = $('dlg'); d.innerHTML = html;
+    d.querySelectorAll('[data-x]').forEach(b => { b.onclick = () => d.close(); });
+    if (!d.open) d.showModal();
+  }
+  function fillSettings() {
+    const s = state.settings;
+    $('sStart').value = s.startBalance; $('sLev').value = s.leverage; $('sXau').value = s.spread.XAUUSD;
+    $('sBtc').value = s.spread.BTCUSD; $('sCom').value = s.commission; $('risk').value = s.riskPct;
+  }
+  function tab(name) {
+    document.querySelectorAll('.tab').forEach(s => { s.hidden = s.id !== 'tab-' + name; });
+    document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+    if (name === 'journal') drawList();
+    if (name === 'stats') drawStats();
+    if (name === 'settings') fillSettings();
+    window.scrollTo(0, 0);
+  }
+  function marks() {
+    document.querySelectorAll('#symbols button').forEach(b => b.classList.toggle('on', b.dataset.s === ui.symbol));
+    document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', b.dataset.tf === ui.tf));
+    document.querySelectorAll('#inds button').forEach(b => b.classList.toggle('on', !!ui.ind[b.dataset.i]));
+  }
+
+  function drawTfs() {
+    ui.tfs = [...new Set(ui.tfs.filter(Frames.minutes))].sort((a, b) => Frames.minutes(a) - Frames.minutes(b));
+    if (!ui.tfs.length) ui.tfs = ['5m'];
+    if (!ui.tfs.includes(ui.tf)) ui.tf = ui.tfs[0];
+    $('tfs').innerHTML = ui.tfs.map(t => `<button data-tf="${t}">${t}</button>`).join('') + '<button id="tfMore">＋ ရွေး</button>';
+  }
+  function chooseTfs() {
+    const all = [...new Set([...Frames.PRESETS, ...ui.tfs])].sort((a, b) => Frames.minutes(a) - Frames.minutes(b));
+    dialog(`<b>Timeframe ရွေးပါ</b><p class="muted">နှိပ်ပြီး ထည့် / ဖြုတ် လုပ်ပါ</p>
+      <div class="swatches">${all.map(t => `<button data-pre="${t}" class="${ui.tfs.includes(t) ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <label>ကိုယ်ပိုင် timeframe<div class="pick"><input id="tfNum" type="number" inputmode="numeric" min="1" placeholder="ဥပမာ 7"><select id="tfUnit"><option value="1">မိနစ်</option><option value="60">နာရီ</option></select><button id="tfAdd">ထည့်</button></div></label>
+      <button class="wide" data-x>ပြီးပြီ</button>`);
+    const apply = () => { const before = ui.tf; drawTfs(); marks(); save(); if (ui.tf !== before) loadChart(); };
+    $('dlg').querySelectorAll('[data-pre]').forEach(b => {
+      b.onclick = () => {
+        const t = b.dataset.pre;
+        if (ui.tfs.includes(t)) {
+          if (ui.tfs.length === 1) return toast('အနည်းဆုံး ၁ ခု ထားရပါမယ်');
+          ui.tfs = ui.tfs.filter(x => x !== t);
+        } else ui.tfs.push(t);
+        apply(); b.classList.toggle('on', ui.tfs.includes(t));
+      };
+    });
+    $('tfAdd').onclick = ev => {
+      ev.preventDefault();
+      const n = Number($('tfNum').value) * Number($('tfUnit').value);
+      if (!Number.isInteger(n) || n < 1 || n > 1440) return toast('၁ မိနစ် ကနေ ၂၄ နာရီ အတွင်း ထည့်ပါ');
+      const t = Frames.name(n);
+      if (!ui.tfs.includes(t)) ui.tfs.push(t);
+      ui.tf = t; drawTfs(); marks(); save(); loadChart(); $('dlg').close();
+    };
+  }
+  drawTfs();
+  $('inds').innerHTML = [['ema', 'EMA 20/50/200'], ['sma', 'SMA 100'], ['bb', 'Bollinger'], ['rsi', 'RSI'], ['macd', 'MACD']]
+    .map(([k, n]) => `<button data-i="${k}">${n}</button>`).join('');
+  const on = (id, fn) => $(id).addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) fn(b); });
+  on('symbols', b => { ui.symbol = b.dataset.s; ['sl', 'tp', 'pend'].forEach(i => { $(i).value = ''; }); marks(); save(); render(); loadChart(); drawZones(); updateZones(); });
+  on('tfs', b => { if (b.id === 'tfMore') return chooseTfs(); ui.tf = b.dataset.tf; marks(); save(); loadChart(); });
+  on('inds', b => { ui.ind[b.dataset.i] = !ui.ind[b.dataset.i]; view.setIndicators(ui.ind); applyTheme(); marks(); alertMarks(); save(); });
+  document.querySelectorAll('#tools [data-t]').forEach(b => { b.onclick = () => setTool(b.classList.contains('on') ? null : b.dataset.t); });
+  document.querySelectorAll('[data-pick]').forEach(b => { b.onclick = ev => { ev.preventDefault(); setTool('pick', b.dataset.pick); document.querySelector('.chartbox').scrollIntoView({ block: 'center' }); }; });
+  $('delSel').onclick = () => view.removeSelected();
+  $('delAll').onclick = () => { if (confirm('ဒီ symbol ရဲ့ ဆွဲထားတာ အကုန်ဖျက်မလား?')) view.clearDrawings(); };
+  $('buyBtn').onclick = () => order('buy');
+  $('sellBtn').onclick = () => order('sell');
+  $('risk').onchange = () => { const v = num('risk'); if (v > 0) { state.settings.riskPct = v; save(); } };
+  $('calcLot').onclick = ev => {
+    ev.preventDefault();
+    const sl = num('sl'), mid = mids[ui.symbol];
+    if (sl == null || mid == null) return toast('SL အရင်ထည့်ပါ');
+    const q = E.bidAsk(state, ui.symbol, mid);
+    const entry = num('pend') ?? (sl < mid ? q.ask : q.bid);
+    const lots = E.lotsForRisk(state, ui.symbol, entry, sl);
+    if (lots < 0.01) return toast('ဒီ SL အကွာနဲ့ 0.01 lot တောင် risk ကျော်ပါတယ်');
+    $('lots').value = lots.toFixed(2);
+  };
+  $('themes').innerHTML = Object.entries(THEMES).map(([k, t]) => `<button data-th="${k}" style="background:${t.bg};color:${t.text}">${t.name}</button>`).join('');
+  on('themes', b => { ui.theme = b.dataset.th; applyTheme(); save(); });
+  $('alText').onclick = () => { ui.alText = !ui.alText; alertMarks(); drawAlerts(); save(); render(); };
+  $('alVoice').onclick = () => {
+    ui.alVoice = !ui.alVoice; alertMarks(); save();
+    if (ui.alVoice) { unlockAudio(); beep(); speak('အသံသတိပေး ဖွင့်ပြီး', 'Voice alerts on'); }
+    else if ('speechSynthesis' in window) speechSynthesis.cancel();
+    render();
+  };
+  // after a restart the saved voice setting needs one tap before iPhone will play sound
+  document.addEventListener('pointerup', () => { if (ui.alVoice) unlockAudio(); });
+  $('open').addEventListener('click', onOpenClick);
+  $('journal').addEventListener('click', ev => { const c = ev.target.closest('[data-id]'); if (c) detail(Number(c.dataset.id)); });
+  $('fSym').onchange = drawList;
+  $('csv').onclick = csv;
+  document.querySelectorAll('nav button').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
+  $('saveSet').onclick = () => {
+    const s = state.settings, v = [num('sStart'), num('sLev'), num('sXau'), num('sBtc'), num('sCom')];
+    if (v.some(x => x == null || !(x >= 0)) || v[0] < 100 || v[1] < 1) return toast('တန်ဖိုး မှားနေပါတယ်');
+    const untouched = !state.history.length && !state.positions.length;
+    [s.startBalance, s.leverage, s.spread.XAUUSD, s.spread.BTCUSD, s.commission] = v;
+    if (untouched) state.balance = s.startBalance;
+    save(); render(); toast(untouched ? 'သိမ်းပြီး' : 'သိမ်းပြီး (Balance အသစ်က account ပြန်စမှ သက်ရောက်ပါမယ်)');
+  };
+  $('backup').onclick = () => download('demo-trader-backup.json', JSON.stringify(state), 'application/json');
+  $('restore').onchange = async ev => {
+    const f = ev.target.files[0]; ev.target.value = '';
+    if (!f || !confirm('လက်ရှိ data ကို backup နဲ့ အစားထိုးမလား?')) return;
+    try {
+      const s = JSON.parse(await f.text());
+      if (!validBackup(s)) throw new Error('bad');
+      await shot(null, null);
+      s.settings = E.newState(s.settings).settings; s.lastSeen = s.lastSeen || {};
+      state = s; openKey = lineKey = ''; save(); fillSettings(); render(); toast('ပြန်သွင်းပြီး');
+    } catch (e) { toast('Backup file မမှန်ပါဘူး'); }
+  };
+  $('reset').onclick = async () => {
+    if (!confirm('Trade မှတ်တမ်း အကုန်ဖျက်ပြီး အသစ်စမလား?')) return;
+    state = E.newState(state.settings); openKey = lineKey = '';
+    await shot(null, null); save(); render(); toast('Account အသစ် စပြီး');
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else tick(); });
+
+  for (const sym in E.SYMBOLS) if (![...state.positions, ...state.pending].some(p => p.symbol === sym)) window.Feed.release(sym);
+  view.setIndicators(ui.ind); marks(); fillSettings(); tab('chart'); render();
+  loadChart(); updateZones(); setInterval(tick, 1500);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

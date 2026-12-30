@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Demo Trader</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Demo Trader">
+<meta name="theme-color" content="#0e1116">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="row">
+    <div class="seg" id="symbols"><button data-s="XAUUSD">XAUUSD</button><button data-s="BTCUSD">BTCUSD</button></div>
+    <div class="quote"><b id="price">—</b><small id="status">ချိတ်ဆက်နေသည်…</small></div>
+  </div>
+  <div class="acct"><span>Balance <b id="aBal"></b></span><span>Equity <b id="aEq"></b></span><span>Free <b id="aFree"></b></span></div>
+</header>
+
+<main>
+<section id="tab-chart" class="tab">
+  <div class="card zones" id="zones" hidden></div>
+  <div class="bar" id="tfs"></div>
+  <div class="bar" id="inds"></div>
+  <div class="bar" id="tools">
+    <button data-t="hline">― Level</button><button data-t="trend">╱ Trend</button><button data-t="rect">▭ Zone</button><button data-t="fib">Fib</button>
+    <button id="delSel" disabled>ဖျက်</button><button id="delAll">အကုန်ဖျက်</button>
+  </div>
+  <div class="hint" id="hint" hidden></div>
+  <div class="chartbox"><div id="main"></div><canvas id="draw"></canvas></div>
+  <div id="rsi" class="sub" hidden></div>
+  <div id="macd" class="sub" hidden></div>
+  <div class="card">
+    <div class="row"><b>🔔 Price action သတိပေး</b><span class="seg"><button id="alText">စာ</button><button id="alVoice">🔊 အသံ</button></span></div>
+    <div id="outlook" class="muted"></div>
+    <div id="alerts"></div>
+  </div>
+  <div class="trade">
+    <button class="sell" id="sellBtn">SELL<small id="bid">—</small></button>
+    <label>Lot<input id="lots" type="number" inputmode="decimal" step="0.01" min="0.01" value="0.10"></label>
+    <button class="buy" id="buyBtn">BUY<small id="ask">—</small></button>
+  </div>
+  <div class="grid">
+    <label>Stop Loss<div class="pick"><input id="sl" type="number" inputmode="decimal" step="any" placeholder="ဈေး"><button data-pick="sl">⌖</button></div></label>
+    <label>Take Profit<div class="pick"><input id="tp" type="number" inputmode="decimal" step="any" placeholder="ဈေး"><button data-pick="tp">⌖</button></div></label>
+    <label>Pending ဈေး<div class="pick"><input id="pend" type="number" inputmode="decimal" step="any" placeholder="ဗလာ = Market"><button data-pick="pend">⌖</button></div></label>
+    <label>Risk %<div class="pick"><input id="risk" type="number" inputmode="decimal" step="0.1" min="0.1"><button id="calcLot">Lot တွက်</button></div></label>
+    <label>Setup<input id="setup" list="setups" placeholder="Breakout…" maxlength="40"></label>
+    <label>စိတ်အခြေအနေ<select id="emotion"><option value="">—</option><option>အေးဆေး</option><option>ယုံကြည်</option><option>စိုးရိမ်</option><option>FOMO</option><option>လက်စားချေ</option></select></label>
+  </div>
+  <datalist id="setups"><option>Breakout</option><option>Pullback</option><option>Reversal</option><option>S/R bounce</option><option>Order block</option><option>News</option></datalist>
+  <textarea id="note" rows="2" placeholder="ဘာကြောင့် ဝင်တာလဲ (မှတ်ချက်)" maxlength="500"></textarea>
+  <div id="open"></div>
+</section>
+
+<section id="tab-journal" class="tab" hidden>
+  <div class="bar"><select id="fSym"><option value="">အားလုံး</option><option>XAUUSD</option><option>BTCUSD</option></select>
+    <button id="csv">CSV ထုတ်</button></div>
+  <div id="journal"></div>
+</section>
+
+<section id="tab-stats" class="tab" hidden><div id="stats"></div></section>
+
+<section id="tab-settings" class="tab" hidden>
+  <div class="grid">
+    <label>စစချင်း Balance ($)<input id="sStart" type="number" inputmode="decimal" min="100"></label>
+    <label>Leverage (1:x)<input id="sLev" type="number" inputmode="numeric" min="1"></label>
+    <label>Gold spread ($)<input id="sXau" type="number" inputmode="decimal" step="0.01" min="0"></label>
+    <label>BTC spread ($)<input id="sBtc" type="number" inputmode="decimal" step="0.1" min="0"></label>
+    <label>Commission ($/lot)<input id="sCom" type="number" inputmode="decimal" step="0.1" min="0"></label>
+  </div>
+  <h3>Background အရောင်</h3><div class="swatches" id="themes"></div>
+  <button class="wide" id="saveSet">သိမ်းမယ်</button>
+  <button class="wide" id="backup">Backup ထုတ်မယ် (JSON)</button>
+  <label class="wide filebtn">Backup ပြန်သွင်းမယ်<input id="restore" type="file" accept=".json,application/json" hidden></label>
+  <button class="wide danger" id="reset">Account အသစ်ပြန်စမယ်</button>
+  <p class="muted">ဒါက Demo app ပါ။ ငွေအစစ် မပါပါဘူး။ ဈေးနှုန်း၊ spread၊ fill တွေက broker အစစ်နဲ့ ကွာနိုင်ပါတယ်။<br>
+  SL / TP / Pending ကို app ဖွင့်ထားချိန်မှာ စစ်ပါတယ်။ ပိတ်ထားစဉ် ထိခဲ့ရင် ပြန်ဖွင့်တဲ့အခါ candle မှတ်တမ်းနဲ့ ပြန်တွက်ပေးပါတယ်။<br>
+  Data အားလုံး ဒီဖုန်းထဲမှာပဲ ရှိပါတယ်။ Backup ကို မကြာခဏ ထုတ်ထားပါ။</p>
+</section>
+</main>
+
+<nav>
+  <button data-tab="chart">📈<span>Chart</span></button>
+  <button data-tab="journal">📒<span>မှတ်တမ်း</span></button>
+  <button data-tab="stats">📊<span>စာရင်း</span></button>
+  <button data-tab="settings">⚙️<span>Setting</span></button>
+</nav>
+<div id="toast" hidden></div>
+<dialog id="dlg"></dialog>
+
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="engine.js"></script>
+<script src="indicators.js"></script>
+<script src="signals.js"></script>
+<script src="timeframes.js"></script>
+<script src="data.js"></script>
+<script src="chart.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

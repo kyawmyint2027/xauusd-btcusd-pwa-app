@@ -1,1 +1,22 @@
-# xauusd-btcusd-pwa-app
+# xauusd-btcusd-pwa-app — Demo Trader
+
+ဖုန်းအတွက် XAUUSD / BTCUSD demo trading web app (PWA)။ ငွေအစစ် မပါပါဘူး။
+
+## iPhone မှာ သွင်းနည်း
+1. Safari နဲ့ GitHub Pages link ကို ဖွင့်ပါ
+2. Share → **Add to Home Screen**
+
+## ပါဝင်တာ
+- Candle chart (1m မှ 1d အထိ စိတ်ကြိုက် timeframe), EMA, SMA, Bollinger, RSI, MACD
+- ဆွဲကိရိယာ: Level, Trend line, Zone, Fibonacci
+- Market / Limit / Stop order, SL, TP, Breakeven, risk % lot calculator
+- Price action သတိပေး (pin bar, engulfing, breakout, session ဖွင့်ချိန်) စာ/အသံ ဖွင့်ပိတ်နိုင်
+- 1H / 4H zone စာတန်း (ဘယ် indicator သုံးကြည့်ရမလဲ အကြံပြု)
+- Background အရောင် ၆ မျိုး
+- အလိုအလျောက် trade မှတ်တမ်း (chart screenshot ပါ), စာရင်းဇယား, CSV, Backup
+
+ဈေးနှုန်း: XAUUSD ကို [biquote.io](https://biquote.io) (အရန် Binance)၊ BTCUSD ကို Binance public market data (အရန် biquote.io)။
+Chart library: [lightweight-charts](https://github.com/tradingview/lightweight-charts) (Apache-2.0)
+
+## Test
+    node --test test/*.test.js
