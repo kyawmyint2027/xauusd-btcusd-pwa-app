@@ -18,3 +18,9 @@ test('only well-formed books are restored', () => {
   assert.ok(!N.valid({ money: [], trips: [{ id: 1, t: 1, text: 'a', lat: '"><img>', lon: 1 }] }));
   assert.ok(!N.valid(null));
 });
+
+test('keeps every month, newest first', () => {
+  const m = N.months([item(at(0, 5), 'out', 10, 'KRW'), item(at(11, 30), 'in', 3, 'KRW')]);
+  assert.deepEqual(m.map(x => x[0]), ['2026-12', '2026-01']);
+  assert.deepEqual(m[1][1].KRW, { out: 10, in: 0 });
+});

@@ -763,7 +763,16 @@
   $('openMoney').onclick = () => tab('money');
   $('openTrips').onclick = () => tab('trips');
   $('mBack').onclick = $('tBack').onclick = () => tab('settings');
-  $('backup').onclick = () => download('demo-trader-backup.json', JSON.stringify(Object.assign({}, state, { book: window.Notes.data() })), 'application/json');
+  const backupAge = () => {
+    const days = ui.backupAt ? Math.floor((Date.now() - ui.backupAt) / 86400e3) : null;
+    $('backupAge').textContent = days === null ? '⚠️ Backup မထုတ်ရသေးပါ — အောက်က "Backup ထုတ်မယ်" နဲ့ Files ထဲ သိမ်းထားပါ'
+      : days >= 30 ? `⚠️ Backup မထုတ်တာ ${days} ရက် ရှိပြီ` : `Backup နောက်ဆုံး: ${days ? days + ' ရက်က' : 'ဒီနေ့'}`;
+  };
+  backupAge();
+  $('backup').onclick = async () => {
+    await download('demo-trader-backup.json', JSON.stringify(Object.assign({}, state, { book: window.Notes.data() })), 'application/json');
+    ui.backupAt = Date.now(); save(); backupAge();
+  };
   $('restore').onchange = async ev => {
     const f = ev.target.files[0]; ev.target.value = '';
     if (!f || !confirm('လက်ရှိ data ကို backup နဲ့ အစားထိုးမလား?')) return;

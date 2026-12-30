@@ -25,6 +25,17 @@
     return out;
   }
 
+  /* Spending and income per month, newest first: [['2026-12', { KRW: { out, in } }], …] */
+  function months(money) {
+    const out = {};
+    for (const e of money) {
+      const m = out[day(e.t).slice(0, 7)] || (out[day(e.t).slice(0, 7)] = {});
+      const s = m[e.cur] || (m[e.cur] = { out: 0, in: 0 });
+      s[e.type] += e.amount;
+    }
+    return Object.entries(out).sort((a, b) => b[0].localeCompare(a[0]));
+  }
+
   /* A backup file is outside input. */
   function valid(b) {
     const n = Number.isFinite, str = v => typeof v === 'string';
@@ -45,12 +56,18 @@
       catch (e) { toast('ဖုန်းမှာ သိမ်းစရာနေရာ မရှိတော့ပါ'); return false; }
     };
     const nextId = list => list.reduce((m, e) => Math.max(m, e.id), 0) + 1;
-    const byDay = (list, row) => {
+    // ask the phone not to clear this app's data when it runs short of space
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+    const shown = {};
+    const byDay = (list, row, id) => {
       let last = '', html = '';
-      for (const e of [...list].sort((a, b) => b.t - a.t).slice(0, 200)) {
+      const all = [...list].sort((a, b) => b.t - a.t), limit = shown[id] || 100;
+      for (const e of all.slice(0, limit)) {
         if (day(e.t) !== last) { last = day(e.t); html += `<h3>${last}</h3>`; }
         html += row(e);
       }
+      if (all.length > limit) html += `<button class="wide" data-more="${id}">ဟောင်းတာတွေ ထပ်ပြ (${all.length - limit} ခု ကျန်)</button>`;
       return html || '<p class="muted">မှတ်ထားတာ မရှိသေးပါ</p>';
     };
 
@@ -59,13 +76,15 @@
       $('mSum').innerHTML = sums.map(([cur, s]) => `<div class="card"><div class="row"><b>${esc(CURRENCIES[cur])}</b></div>
         <div>ဒီနေ့ ထွက် <b class="down">${amount(s.todayOut, cur)}</b>${s.todayIn ? ` · ဝင် <b class="up">${amount(s.todayIn, cur)}</b>` : ''}</div>
         <div>ဒီလ ထွက် <b class="down">${amount(s.monthOut, cur)}</b>${s.monthIn ? ` · ဝင် <b class="up">${amount(s.monthIn, cur)}</b>` : ''}</div></div>`).join('');
+      $('mMonths').innerHTML = months(book.money).map(([month, sums]) => `<div class="alert"><b>${month}</b> ${
+        Object.entries(sums).map(([cur, s]) => `<br><span class="down">ထွက် ${amount(s.out, cur)}</span>${s.in ? ` · <span class="up">ဝင် ${amount(s.in, cur)}</span>` : ''}`).join('')}</div>`).join('');
       $('mList').innerHTML = byDay(book.money, e => `<div class="pos"><div><b>${esc(e.cat)}</b><small>${clock(e.t)}${e.note ? ' · ' + esc(e.note) : ''}</small></div>
-        <b class="pl ${e.type === 'in' ? 'up' : 'down'}">${e.type === 'in' ? '+' : '−'}${amount(e.amount, e.cur)}</b><button data-del="${e.id}">✕</button></div>`);
+        <b class="pl ${e.type === 'in' ? 'up' : 'down'}">${e.type === 'in' ? '+' : '−'}${amount(e.amount, e.cur)}</b><button data-del="${e.id}">✕</button></div>`, 'money');
     }
     function drawTrips() {
       $('tList').innerHTML = byDay(book.trips, e => `<div class="pos"><div><b class="note">${esc(e.text)}</b><small>${clock(e.t)} · ${
         e.lat != null ? `<a href="${mapUrl(e)}" target="_blank" rel="noopener">📍 မြေပုံကြည့်</a> (${e.lat}, ${e.lon})` : 'နေရာ မရ'}</small></div>
-        <button data-del="${e.id}">✕</button></div>`);
+        <button data-del="${e.id}">✕</button></div>`, 'trips');
     }
 
     $('mCur').innerHTML = Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
@@ -99,6 +118,8 @@
     };
 
     const remove = (list, draw) => ev => {
+      const more = ev.target.closest('[data-more]');
+      if (more) { shown[list] = (shown[list] || 100) + 200; return draw(); }
       const b = ev.target.closest('[data-del]');
       if (!b || !confirm('ဒီ မှတ်တမ်းကို ဖျက်မလား?')) return;
       book[list] = book[list].filter(e => e.id !== +b.dataset.del);
@@ -121,7 +142,7 @@
     Notes.draw();
   }
 
-  const Notes = { init, summary, valid, mapUrl, data: () => book,
+  const Notes = { init, summary, months, valid, mapUrl, data: () => book,
     replace(b) { book = b; localStorage.setItem(KEY, JSON.stringify(book)); if (Notes.draw) Notes.draw(); } };
   if (typeof module !== 'undefined') module.exports = Notes; else root.Notes = Notes;
 })(this);
