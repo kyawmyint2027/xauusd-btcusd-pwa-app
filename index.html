@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Forex Trader Myanmar">
 <meta name="theme-color" content="#0e1116">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icons/icon-180.png?v=17">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="apple-touch-icon" href="icons/icon-180.png?v=18">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <header>
@@ -113,7 +113,35 @@
 
 <section id="tab-stats" class="tab" hidden><div id="stats"></div></section>
 
+<section id="tab-money" class="tab" hidden>
+  <button id="mBack">← Setting</button>
+  <h3>💵 နေ့စဉ် အသုံးစာရင်း</h3>
+  <div class="grid">
+    <label>ငွေပမာဏ<input id="mAmt" type="number" inputmode="decimal" min="0" step="any"></label>
+    <label>ငွေအမျိုးအစား<select id="mCur"></select></label>
+  </div>
+  <label>အကြောင်းအရာ<select id="mCat"></select></label>
+  <label>မှတ်ချက်<input id="mNote" maxlength="200"></label>
+  <div class="grid"><button class="wide sell" id="mOut">− ထွက်ငွေ မှတ်</button><button class="wide buy" id="mIn">＋ ဝင်ငွေ မှတ်</button></div>
+  <div id="mSum"></div>
+  <h3>လအလိုက် ပေါင်းချုပ်</h3>
+  <div id="mMonths"></div>
+  <div id="mList"></div>
+  <button class="wide" id="mCsv">CSV ထုတ်မယ်</button>
+</section>
+<section id="tab-trips" class="tab" hidden>
+  <button id="tBack">← Setting</button>
+  <h3>🧭 ခရီးမှတ်စု</h3>
+  <textarea id="tText" rows="3" maxlength="500" placeholder="ဘယ်သွားနေလဲ / ဘာလုပ်နေလဲ"></textarea>
+  <button class="wide buy" id="tSave">📍 အချိန်နဲ့ နေရာပါ သိမ်းမယ်</button>
+  <div id="tList"></div>
+  <button class="wide" id="tCsv">CSV ထုတ်မယ်</button>
+  <p class="muted">မှတ်စုတွေ ဒီဖုန်းထဲမှာပဲ ရှိပါတယ်။</p>
+</section>
 <section id="tab-settings" class="tab" hidden>
+  <button class="wide" id="openMoney">💵 နေ့စဉ် အသုံးစာရင်း</button>
+  <button class="wide" id="openTrips">🧭 ခရီးမှတ်စု</button>
+  <p class="muted" id="backupAge"></p>
   <h3>Demo ငွေ ($)</h3>
   <input id="sMoney" type="number" inputmode="decimal" min="10" step="any" placeholder="ဥပမာ 1000">
   <div class="swatches" id="moneyPresets"></div>
@@ -141,14 +169,15 @@
 <div id="toast" hidden></div>
 <dialog id="dlg"></dialog>
 
-<script src="vendor/lightweight-charts.standalone.production.js?v=17"></script>
-<script src="engine.js?v=17"></script>
-<script src="indicators.js?v=17"></script>
-<script src="signals.js?v=17"></script>
-<script src="timeframes.js?v=17"></script>
-<script src="data.js?v=17"></script>
-<script src="news.js?v=17"></script>
-<script src="chart.js?v=17"></script>
-<script src="app.js?v=17"></script>
+<script src="vendor/lightweight-charts.standalone.production.js?v=18"></script>
+<script src="engine.js?v=18"></script>
+<script src="indicators.js?v=18"></script>
+<script src="signals.js?v=18"></script>
+<script src="timeframes.js?v=18"></script>
+<script src="data.js?v=18"></script>
+<script src="news.js?v=18"></script>
+<script src="chart.js?v=18"></script>
+<script src="notes.js?v=18"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

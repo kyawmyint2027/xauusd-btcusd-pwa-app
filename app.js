@@ -759,13 +759,27 @@
     if (err) return toast(err);
     save(); render(); toast('Demo ငွေ ' + money(state.balance) + ' သတ်မှတ်ပြီး');
   };
-  $('backup').onclick = () => download('demo-trader-backup.json', JSON.stringify(state), 'application/json');
+  window.Notes.init({ toast, download });
+  $('openMoney').onclick = () => tab('money');
+  $('openTrips').onclick = () => tab('trips');
+  $('mBack').onclick = $('tBack').onclick = () => tab('settings');
+  const backupAge = () => {
+    const days = ui.backupAt ? Math.floor((Date.now() - ui.backupAt) / 86400e3) : null;
+    $('backupAge').textContent = days === null ? '⚠️ Backup မထုတ်ရသေးပါ — အောက်က "Backup ထုတ်မယ်" နဲ့ Files ထဲ သိမ်းထားပါ'
+      : days >= 30 ? `⚠️ Backup မထုတ်တာ ${days} ရက် ရှိပြီ` : `Backup နောက်ဆုံး: ${days ? days + ' ရက်က' : 'ဒီနေ့'}`;
+  };
+  backupAge();
+  $('backup').onclick = async () => {
+    await download('demo-trader-backup.json', JSON.stringify(Object.assign({}, state, { book: window.Notes.data() })), 'application/json');
+    ui.backupAt = Date.now(); save(); backupAge();
+  };
   $('restore').onchange = async ev => {
     const f = ev.target.files[0]; ev.target.value = '';
     if (!f || !confirm('လက်ရှိ data ကို backup နဲ့ အစားထိုးမလား?')) return;
     try {
       const s = JSON.parse(await f.text());
-      if (!validBackup(s)) throw new Error('bad');
+      if (!validBackup(s) || (s.book && !window.Notes.valid(s.book))) throw new Error('bad');
+      if (s.book) { window.Notes.replace(s.book); delete s.book; }
       await shot(null, null);
       s.settings = E.newState(s.settings).settings; s.lastSeen = s.lastSeen || {};
       state = s; openKey = lineKey = ''; save(); fillSettings(); render(); toast('ပြန်သွင်းပြီး');
