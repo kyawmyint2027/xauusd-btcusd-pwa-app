@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0e1116">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <header>
@@ -31,6 +31,7 @@
       <button data-panel="p-draw">✏️ ဆွဲကိရိယာ</button>
       <button data-panel="p-alert" id="bell">🔔 သတိပေးချက်</button>
       <button data-panel="p-order">🎯 SL / TP / Pending</button>
+      <button data-panel="p-news" id="newsBtn">📰 သတင်း</button>
       <button id="tradeToggle">💱 SELL/BUY</button>
       <nav>
         <button data-tab="chart">📊 Chart</button>
@@ -38,6 +39,11 @@
         <button data-tab="stats">🧮 စာရင်းဇယား</button>
         <button data-tab="settings">⚙️ Setting</button>
       </nav>
+    </div>
+    <div class="panel" id="p-news">
+      <button class="wide" id="alNews">📰 သတင်း သတိပေး</button>
+      <p class="muted">US အရေးကြီး စီးပွားရေးသတင်း (biquote.io)။ မထွက်ခင် ၁၅ မိနစ်နဲ့ ရလဒ်ထွက်ချိန်မှာ သတိပေးပါမယ်။ App ဖွင့်ထားမှ ရပါမယ်။</p>
+      <div id="news"></div>
     </div>
     <div class="panel" id="p-tf"><div class="bar wrap" id="tfs"></div></div>
     <div class="panel" id="p-ind"><div class="bar wrap" id="inds"></div></div>
@@ -124,13 +130,14 @@
 <div id="toast" hidden></div>
 <dialog id="dlg"></dialog>
 
-<script src="vendor/lightweight-charts.standalone.production.js?v=5"></script>
-<script src="engine.js?v=5"></script>
-<script src="indicators.js?v=5"></script>
-<script src="signals.js?v=5"></script>
-<script src="timeframes.js?v=5"></script>
-<script src="data.js?v=5"></script>
-<script src="chart.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="vendor/lightweight-charts.standalone.production.js?v=6"></script>
+<script src="engine.js?v=6"></script>
+<script src="indicators.js?v=6"></script>
+<script src="signals.js?v=6"></script>
+<script src="timeframes.js?v=6"></script>
+<script src="data.js?v=6"></script>
+<script src="news.js?v=6"></script>
+<script src="chart.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

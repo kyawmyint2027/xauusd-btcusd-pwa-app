@@ -11,7 +11,7 @@
 
   /* ---------- storage ---------- */
   let state = load(KEY, null) || E.newState();
-  const ui = Object.assign({ symbol: 'XAUUSD', tf: '5m', ind: { ema: true }, drawings: {}, alText: false, alVoice: false, theme: 'dark', showTrade: true, alTfs: ['5m', '15m', '30m', '1h', '4h'], tfs: ['1m', '5m', '15m', '1h', '4h', '1d'] }, load(KEY + '-ui', {}));
+  const ui = Object.assign({ symbol: 'XAUUSD', tf: '5m', ind: { ema: true }, drawings: {}, alText: false, alVoice: false, theme: 'dark', alNews: true, newsDone: [], showTrade: true, alTfs: ['5m', '15m', '30m', '1h', '4h'], tfs: ['1m', '5m', '15m', '1h', '4h', '1d'] }, load(KEY + '-ui', {}));
   function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY + '-ui', JSON.stringify(ui)); }
@@ -54,7 +54,7 @@
   }
 
   /* One pop-up panel at a time, so the chart stays clear. */
-  const TITLES = { 'p-menu': 'Menu', 'p-tf': 'Timeframe', 'p-ind': 'Indicator', 'p-draw': 'ဆွဲကိရိယာ', 'p-alert': 'သတိပေးချက်', 'p-order': 'SL / TP / Pending' };
+  const TITLES = { 'p-news': 'သတင်း', 'p-menu': 'Menu', 'p-tf': 'Timeframe', 'p-ind': 'Indicator', 'p-draw': 'ဆွဲကိရိယာ', 'p-alert': 'သတိပေးချက်', 'p-order': 'SL / TP / Pending' };
   function sheet(id) {
     $('sheet').hidden = !id;
     document.querySelectorAll('.panel').forEach(p => { p.hidden = p.id !== id; });
@@ -115,7 +115,7 @@
     }
     if (!loaded && (fresh(ui.symbol) || shut[ui.symbol])) await loadChart();
     for (const t of E.stopOut(state, mids, Date.now())) report([{ type: 'close', trade: t }], true);
-    save(); render(); updateZones(); watchSignals();
+    save(); render(); updateZones(); watchSignals(); watchNews();
     busy = false;
   }
 
@@ -271,6 +271,54 @@
       return z ? `<div class="alert"><b>${tf.toUpperCase()} · ${z.name}</b> <span class="muted">${z.trend} · RSI ${z.rsi}</span><br>👉 <span class="use">${z.use.join(' + ')}</span> သုံးကြည့်ပါ — ${z.tip}</div>` : '';
     }).join('');
     $('zones').innerHTML = html; $('zones').hidden = !html;
+  }
+
+  /* ---------- news ---------- */
+  const News = window.News;
+  let news = [], newsAt = 0, newsBusy = false, newsError = false;
+  async function watchNews() {
+    if (newsBusy || document.hidden) return;
+    newsBusy = true;
+    // refetch each minute, and every 15 s around a release so the result shows quickly
+    const near = news.some(e => Math.abs(e.t - Date.now()) < 3 * 60e3);
+    if (Date.now() - newsAt >= (near ? 15e3 : 60e3)) {
+      newsAt = Date.now();
+      try { news = await News.load(); newsError = false; } catch (e) { newsError = true; }
+      drawNews();
+    }
+    if (ui.alNews && (ui.alText || ui.alVoice)) {
+      for (const d of News.due(news, Date.now(), ui.newsDone)) {
+        ui.newsDone = [...ui.newsDone, d.key].slice(-100); save();
+        const x = News.explain(d.e);
+        const title = d.kind === 'soon' ? `📰 ${d.minutes} မိနစ်အတွင်း: ${d.e.name}` : `📰 သတင်းထွက်ပြီ: ${d.e.name}`;
+        const verdict = d.e.actual != null && d.e.forecast != null ? `. Actual ${d.e.actual}, forecast ${d.e.forecast}` : '';
+        announce(title, `${x.figures} · ${x.effect}`,
+          d.kind === 'soon' ? `Warning. ${d.e.name} in ${d.minutes} minutes` : `News released. ${d.e.name}${verdict}`);
+        if (ui.alText && !$('dlg').open) {
+          dialog(`<b>${esc(title)}</b><p>${esc(x.about)}</p><p class="muted">${esc(x.figures)}</p><p><b>${esc(x.effect)}</b></p>
+            <p class="muted">ယေဘုယျ သဘောတရားသာ ဖြစ်ပြီး ဈေးက ဆန့်ကျင်ဘက်လည်း သွားနိုင်ပါတယ်။</p><button class="wide" data-x>ပိတ်</button>`);
+        }
+      }
+    }
+    newsBusy = false;
+  }
+  function drawNews() {
+    $('alNews').classList.toggle('on', ui.alNews);
+    $('alNews').textContent = '📰 သတင်း သတိပေး · ' + (ui.alNews ? 'ဖွင့်' : 'ပိတ်');
+    const list = news.filter(e => e.t > Date.now() - 6 * 3600e3).slice(0, 12);
+    $('news').innerHTML = list.length ? list.map(e => {
+      const x = News.explain(e);
+      return `<div class="card"><div class="muted">${when(e.t)}${e.t < Date.now() ? ' · ပြီးပြီ' : ''}</div><b>${esc(e.name)}</b>
+        <div>${esc(x.about)}</div><div class="muted">${esc(x.figures)}</div><div class="use">${esc(x.effect)}</div></div>`;
+    }).join('') : `<p class="muted">${newsError ? 'သတင်း မရပါ — internet စစ်ပါ' : 'လောလောဆယ် အရေးကြီးသတင်း မရှိပါ'}</p>`;
+  }
+  function toggleNews() {
+    ui.alNews = !ui.alNews;
+    if (ui.alNews && !ui.alText && !ui.alVoice) {
+      ui.alText = ui.alVoice = true;
+      unlockAudio(); beep(); speak('အသံသတိပေး ဖွင့်ပြီး', 'News alerts on');
+    }
+    alertMarks(); drawNews(); save(); watchNews();
   }
 
   /* ---------- trading ---------- */
@@ -521,6 +569,8 @@
   };
   showTrade();
   $('tradeToggle').onclick = () => { ui.showTrade = !ui.showTrade; showTrade(); save(); };
+  $('alNews').onclick = toggleNews;
+  drawNews();
   $('menuBtn').onclick = () => sheet($('sheet').hidden ? 'p-menu' : null);
   $('sheetBack').onclick = () => sheet('p-menu');
   document.querySelector('[data-done]').onclick = () => sheet(null);
@@ -596,6 +646,6 @@
 
   for (const sym in E.SYMBOLS) if (![...state.positions, ...state.pending].some(p => p.symbol === sym)) window.Feed.release(sym);
   view.setIndicators(ui.ind); applyTheme(); marks(); alertMarks(); fillSettings(); tab('chart'); render();
-  loadChart(); updateZones(); setInterval(tick, 1500);
+  loadChart(); updateZones(); watchNews(); setInterval(tick, 1500); setInterval(watchNews, 5000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
