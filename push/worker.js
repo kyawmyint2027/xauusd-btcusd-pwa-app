@@ -93,10 +93,10 @@ class Alerts {
     const keys = await this.keys(), gone = [];
     const results = await Promise.all(devices.map(async d => {
       try {
-        const status = await push.send(d, { title: message.title, body: message.body, tag: message.tag }, keys, APP_URL);
-        if (status === 404 || status === 410) gone.push(d.endpoint);
-        return status;
-      } catch (e) { return 0; }
+        const result = await push.send(d, { title: message.title, body: message.body, tag: message.tag }, keys, APP_URL);
+        if (result.status === 404 || result.status === 410) gone.push(d.endpoint);
+        return result;
+      } catch (e) { return { status: 0, reason: String(e.message).slice(0, 200) }; }
     }));
     if (gone.length) await this.storage.put('devices', (await this.devices()).filter(d => !gone.includes(d.endpoint)));
     return results;
@@ -117,7 +117,7 @@ class Alerts {
     const path = new URL(request.url).pathname;
     if (path === '/run') return Response.json(await this.run());
     if (path === '/key') return Response.json({ publicKey: (await this.keys()).publicKey });
-    if (path === '/health') return Response.json({ devices: (await this.devices()).length, last: (await this.storage.get('last')) || null });
+    if (path === '/health') return Response.json({ devices: (await this.devices()).length, last: (await this.storage.get('last')) || null, test: (await this.storage.get('test')) || null });
     const body = await request.json().catch(() => null);
     const devices = await this.devices();
     if (path === '/subscribe') {
@@ -132,7 +132,8 @@ class Alerts {
       await this.storage.put('devices', devices.filter(d => d !== mine));
       return Response.json({ ok: true });
     }
-    const [status] = await this.deliver([mine], { title: '🔔 Demo Trader', body: 'Notification အလုပ်လုပ်ပါပြီ', tag: 'test' });
+    const [{ status, reason }] = await this.deliver([mine], { title: '🔔 Demo Trader', body: 'Notification အလုပ်လုပ်ပါပြီ', tag: 'test' });
+    await this.storage.put('test', { at: new Date().toISOString(), status, reason });
     return Response.json({ ok: status === 201, status });
   }
 }
