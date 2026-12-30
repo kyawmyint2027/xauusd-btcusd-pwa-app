@@ -545,10 +545,15 @@
     if (name === 'settings') fillSettings();
     window.scrollTo(0, 0);
   }
+  function drawTag() {
+    const now = Date.now(), left = tf => Frames.countdown(msOf(tf), now);
+    const others = ['1h', '4h'].filter(t => t !== ui.tf).map(t => `${t.toUpperCase()} ${left(t)}`).join(' · ');
+    $('tag').textContent = `${ui.symbol} · ${ui.tf} · ` + (shut[ui.symbol] ? 'ဈေးကွက် ပိတ်' : `⏳ ${left(ui.tf)}\n${others} ကျန်`);
+  }
   function marks() {
     document.querySelectorAll('#symbols button').forEach(b => b.classList.toggle('on', b.dataset.s === ui.symbol));
     $('tfNow').textContent = '⏱ Timeframe · ' + ui.tf;
-    $('tag').textContent = ui.symbol + ' · ' + ui.tf;
+    drawTag();
     document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', b.dataset.tf === ui.tf));
     document.querySelectorAll('#inds button').forEach(b => b.classList.toggle('on', !!ui.ind[b.dataset.i]));
   }
@@ -682,6 +687,6 @@
 
   for (const sym in E.SYMBOLS) if (![...state.positions, ...state.pending].some(p => p.symbol === sym)) window.Feed.release(sym);
   view.setIndicators(ui.ind); applyTheme(); marks(); alertMarks(); fillSettings(); tab('chart'); render();
-  loadChart(); updateZones(); watchNews(); setInterval(tick, 1500); setInterval(watchNews, 5000);
+  loadChart(); updateZones(); watchNews(); setInterval(tick, 1500); setInterval(watchNews, 5000); setInterval(drawTag, 1000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
