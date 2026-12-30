@@ -25,6 +25,12 @@
     }
     return out;
   }
-  const T = { PRESETS, minutes, name, plan, aggregate };
+  /* Time left in the current candle, as m:ss or h:mm:ss. Candles are aligned to UTC. */
+  function countdown(ms, now) {
+    const s = Math.ceil((ms - (now % ms)) / 1000), two = n => String(n).padStart(2, '0');
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return (h ? h + ':' + two(m) : m) + ':' + two(s % 60);
+  }
+  const T = { PRESETS, minutes, name, plan, aggregate, countdown };
   if (typeof module !== 'undefined') module.exports = T; else root.Timeframes = T;
 })(this);
