@@ -385,7 +385,7 @@
   }
 
   function drawStats() {
-    const s = E.stats(state.history, state.settings.startBalance);
+    const s = E.stats(state.history, state.statsStart ?? state.settings.startBalance);
     if (!s.count) { $('stats').innerHTML = '<p class="muted">Trade ပိတ်ပြီးမှ စာရင်းဇယား ပေါ်ပါမယ်။</p>'; return; }
     const lo = Math.min(...s.curve), hi = Math.max(...s.curve);
     const pts = s.curve.map((v, i) => `${i / (s.curve.length - 1) * 300},${115 - (v - lo) / (hi - lo || 1) * 110}`).join(' ');
@@ -449,7 +449,7 @@
   }
   function fillSettings() {
     const s = state.settings;
-    $('sStart').value = s.startBalance; $('sLev').value = s.leverage; $('sXau').value = s.spread.XAUUSD;
+    $('sMoney').value = s.startBalance; $('sLev').value = s.leverage; $('sXau').value = s.spread.XAUUSD;
     $('sBtc').value = s.spread.BTCUSD; $('sCom').value = s.commission; $('risk').value = s.riskPct;
   }
   function tab(name) {
@@ -563,12 +563,17 @@
   $('csv').onclick = csv;
   document.querySelectorAll('nav button').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
   $('saveSet').onclick = () => {
-    const s = state.settings, v = [num('sStart'), num('sLev'), num('sXau'), num('sBtc'), num('sCom')];
-    if (v.some(x => x == null || !(x >= 0)) || v[0] < 100 || v[1] < 1) return toast('တန်ဖိုး မှားနေပါတယ်');
-    const untouched = !state.history.length && !state.positions.length;
-    [s.startBalance, s.leverage, s.spread.XAUUSD, s.spread.BTCUSD, s.commission] = v;
-    if (untouched) state.balance = s.startBalance;
-    save(); render(); toast(untouched ? 'သိမ်းပြီး' : 'သိမ်းပြီး (Balance အသစ်က account ပြန်စမှ သက်ရောက်ပါမယ်)');
+    const s = state.settings, v = [num('sLev'), num('sXau'), num('sBtc'), num('sCom')];
+    if (v.some(x => x == null || !(x >= 0)) || v[0] < 1) return toast('တန်ဖိုး မှားနေပါတယ်');
+    [s.leverage, s.spread.XAUUSD, s.spread.BTCUSD, s.commission] = v;
+    save(); render(); toast('သိမ်းပြီး');
+  };
+  $('moneyPresets').innerHTML = [100, 500, 1000, 5000, 10000, 100000].map(n => `<button data-money="${n}">$${n.toLocaleString('en-US')}</button>`).join('');
+  on('moneyPresets', b => { $('sMoney').value = b.dataset.money; });
+  $('setMoney').onclick = () => {
+    const err = E.setBalance(state, num('sMoney'));
+    if (err) return toast(err);
+    save(); render(); toast('Demo ငွေ ' + money(state.balance) + ' သတ်မှတ်ပြီး');
   };
   $('backup').onclick = () => download('demo-trader-backup.json', JSON.stringify(state), 'application/json');
   $('restore').onchange = async ev => {

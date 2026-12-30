@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0e1116">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header>
@@ -97,8 +97,13 @@
 <section id="tab-stats" class="tab" hidden><div id="stats"></div></section>
 
 <section id="tab-settings" class="tab" hidden>
+  <h3>Demo ငွေ ($)</h3>
+  <input id="sMoney" type="number" inputmode="decimal" min="10" step="any" placeholder="ဥပမာ 1000">
+  <div class="swatches" id="moneyPresets"></div>
+  <button class="wide" id="setMoney">ဒီငွေပမာဏ သတ်မှတ်မယ်</button>
+  <p class="muted">မှတ်တမ်းဟောင်း မပျက်ပါဘူး။ အစအဆုံး အသစ်စချင်ရင် အောက်က "Account အသစ်ပြန်စမယ်" ကို နှိပ်ပါ။</p>
+  <h3>အခြား</h3>
   <div class="grid">
-    <label>စစချင်း Balance ($)<input id="sStart" type="number" inputmode="decimal" min="100"></label>
     <label>Leverage (1:x)<input id="sLev" type="number" inputmode="numeric" min="1"></label>
     <label>Gold spread ($)<input id="sXau" type="number" inputmode="decimal" step="0.01" min="0"></label>
     <label>BTC spread ($)<input id="sBtc" type="number" inputmode="decimal" step="0.1" min="0"></label>
@@ -119,13 +124,13 @@
 <div id="toast" hidden></div>
 <dialog id="dlg"></dialog>
 
-<script src="vendor/lightweight-charts.standalone.production.js"></script>
-<script src="engine.js"></script>
-<script src="indicators.js"></script>
-<script src="signals.js"></script>
-<script src="timeframes.js"></script>
-<script src="data.js"></script>
-<script src="chart.js"></script>
-<script src="app.js"></script>
+<script src="vendor/lightweight-charts.standalone.production.js?v=5"></script>
+<script src="engine.js?v=5"></script>
+<script src="indicators.js?v=5"></script>
+<script src="signals.js?v=5"></script>
+<script src="timeframes.js?v=5"></script>
+<script src="data.js?v=5"></script>
+<script src="chart.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
