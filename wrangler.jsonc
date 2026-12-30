@@ -1,0 +1,10 @@
+// Cloudflare Worker that sends price-action and news notifications. See push/worker.js.
+{
+  "name": "xauusd-btcusd-pwa-app",
+  "main": "push/worker.js",
+  "compatibility_date": "2026-01-01",
+  "triggers": { "crons": ["* * * * *"] },
+  "durable_objects": { "bindings": [{ "name": "ALERTS", "class_name": "Alerts" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Alerts"] }],
+  "observability": { "enabled": true }
+}

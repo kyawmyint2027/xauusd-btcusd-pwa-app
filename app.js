@@ -11,7 +11,7 @@
 
   /* ---------- storage ---------- */
   let state = load(KEY, null) || E.newState();
-  const ui = Object.assign({ symbol: 'XAUUSD', tf: '5m', ind: { ema: true }, drawings: {}, alText: false, alVoice: false, theme: 'dark', alNews: true, newsDone: [], showTrade: true, alTfs: ['5m', '15m', '30m', '1h', '4h'], tfs: ['1m', '5m', '15m', '1h', '4h', '1d'] }, load(KEY + '-ui', {}));
+  const ui = Object.assign({ symbol: 'XAUUSD', tf: '5m', ind: { ema: true }, drawings: {}, alText: false, alVoice: false, theme: 'dark', alNews: true, newsDone: [], pushUrl: '', pushOn: false, showTrade: true, alTfs: ['5m', '15m', '30m', '1h', '4h'], tfs: ['1m', '5m', '15m', '1h', '4h', '1d'] }, load(KEY + '-ui', {}));
   function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY + '-ui', JSON.stringify(ui)); }
@@ -251,7 +251,7 @@
       ui.alText = ui.alVoice = true;
       unlockAudio(); beep(); speak('အသံသတိပေး ဖွင့်ပြီး', 'Alerts on');
     }
-    alertMarks(); drawAlerts(); save(); render(); watchSignals();
+    alertMarks(); drawAlerts(); save(); render(); watchSignals(); syncPush();
   }
   function checkSignals() {
     const bars = view.bars();
@@ -347,7 +347,58 @@
       ui.alText = ui.alVoice = true;
       unlockAudio(); beep(); speak('အသံသတိပေး ဖွင့်ပြီး', 'News alerts on');
     }
-    alertMarks(); drawNews(); save(); watchNews();
+    alertMarks(); drawNews(); save(); watchNews(); syncPush();
+  }
+
+  /* ---------- notifications while the app is closed ---------- */
+  const pushSay = text => { $('pushState').textContent = text; };
+  async function server(path, body) {
+    const res = await fetch(ui.pushUrl + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+  const subscription = async () => (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  /* Tell the server which alerts this phone wants. */
+  async function syncPush() {
+    if (!ui.pushOn || !('serviceWorker' in navigator)) return;
+    try {
+      const sub = await subscription();
+      if (!sub) { ui.pushOn = false; save(); return pushSay('ပြန်ဖွင့်ပေးပါ'); }
+      await server('/subscribe', { subscription: sub.toJSON(), tfs: ui.alTfs, news: ui.alNews });
+      pushSay(`✅ ဖွင့်ထားသည် · ${ui.alTfs.join(', ') || 'price action မရွေးထား'}${ui.alNews ? ' · သတင်း' : ''}`);
+    } catch (e) { pushSay('Server နဲ့ မချိတ်ရသေးပါ'); }
+  }
+  async function enablePush() {
+    let url;
+    try { url = new URL($('pushUrl').value.trim()); } catch (e) { url = null; }
+    if (!url || url.protocol !== 'https:') return toast('https:// နဲ့စတဲ့ server link ထည့်ပါ');
+    if (!('PushManager' in window) || !('Notification' in window)) return toast('Home Screen ကို ထည့်ထားတဲ့ app ထဲကနေ ဖွင့်ပါ');
+    // iPhone only shows the permission question directly after a tap
+    if (await Notification.requestPermission() !== 'granted') return toast('Notification ကို Allow လုပ်ပေးရပါမယ်');
+    ui.pushUrl = url.origin; save(); pushSay('ချိတ်ဆက်နေသည်…');
+    try {
+      const { publicKey } = await server('/key');
+      const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+      const old = await subscription();
+      if (old) await old.unsubscribe();
+      await (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      ui.pushOn = true; save(); await syncPush();
+    } catch (e) { pushSay('မအောင်မြင်ပါ — server link ကို စစ်ပါ'); }
+  }
+  async function testPush() {
+    if (!ui.pushOn) return toast('အရင် "ဖွင့်မယ်" ကို နှိပ်ပါ');
+    try {
+      const sub = await subscription();
+      const r = await server('/test', { endpoint: sub.endpoint });
+      toast(r.ok ? 'ပို့လိုက်ပါပြီ — screen ပိတ်ကြည့်ပါ' : 'ပို့မရပါ (' + r.status + ')');
+    } catch (e) { toast('Server နဲ့ မချိတ်ရပါ'); }
+  }
+  async function disablePush() {
+    try {
+      const sub = await subscription();
+      if (sub) { await server('/unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+    } catch (e) { /* switched off locally anyway */ }
+    ui.pushOn = false; save(); pushSay('ပိတ်ထားသည်');
   }
 
   /* ---------- trading ---------- */
@@ -627,6 +678,11 @@
   showTrade();
   $('tradeToggle').onclick = () => { ui.showTrade = !ui.showTrade; showTrade(); save(); };
   $('alNews').onclick = toggleNews;
+  $('pushUrl').value = ui.pushUrl;
+  $('pushOn').onclick = enablePush;
+  $('pushTest').onclick = testPush;
+  $('pushOff').onclick = disablePush;
+  syncPush();
   drawNews();
   $('menuBtn').onclick = () => sheet($('sheet').hidden ? 'p-menu' : null);
   $('sheetBack').onclick = () => sheet('p-menu');
