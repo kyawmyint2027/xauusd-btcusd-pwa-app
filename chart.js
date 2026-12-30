@@ -3,9 +3,9 @@
   'use strict';
   const LC = root.LightweightCharts, I = root.Indicators;
   const base = {
-    layout: { background: { color: '#0e1116' }, textColor: '#9aa4b2', fontSize: 11 },
+    layout: { background: { color: '#0e1116' }, textColor: '#9aa4b2', fontSize: 10 },
     grid: { vertLines: { color: '#1b212b' }, horzLines: { color: '#1b212b' } },
-    rightPriceScale: { borderColor: '#2a323f', minimumWidth: 68 },
+    rightPriceScale: { borderColor: '#2a323f', minimumWidth: 50 },
     timeScale: { borderColor: '#2a323f', timeVisible: true, secondsVisible: false, rightOffset: 4 },
     crosshair: { mode: 0 }, autoSize: true
   };
