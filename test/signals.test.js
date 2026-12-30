@@ -32,6 +32,13 @@ test('higher timeframe zones', () => {
   assert.equal(S.zone(fall, I).id, 'oversold');
   assert.equal(S.zone(rise.slice(0, 20), I), null);
 });
+test('knows when a new candle should have closed', () => {
+  const ms = 300e3;
+  assert.equal(S.due(undefined, ms, 900e3), true);
+  assert.equal(S.due(600e3, ms, 900e3), false);
+  assert.equal(S.due(600e3, ms, 1200e3), true);
+  assert.equal(S.closedBars([{ t: 600e3 }, { t: 900e3 }], ms, 1000e3).length, 1);
+});
 test('session open only on weekdays', () => {
   assert.equal(S.sessionOpen(Date.UTC(2026, 11, 30, 7, 2)), 'London');
   assert.equal(S.sessionOpen(Date.UTC(2026, 11, 30, 9, 0)), null);

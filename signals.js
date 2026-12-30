@@ -107,6 +107,11 @@
     return { id, name, tip, use, trend: trendText, rsi: Math.round(rsi), price };
   }
 
-  const S = { atr, levels, outlook, detect, sessionOpen, zone };
+  const ALERT_TFS = ['5m', '15m', '30m', '1h', '4h'];
+  const closedBars = (b, ms, now) => b.filter(x => x.t + ms <= now);
+  /* True once a candle newer than `seen` (open time) should have closed. */
+  const due = (seen, ms, now) => seen == null || seen < Math.floor(now / ms) * ms - ms;
+
+  const S = { atr, levels, outlook, detect, sessionOpen, zone, ALERT_TFS, closedBars, due };
   if (typeof module !== 'undefined') module.exports = S; else root.Signals = S;
 })(this);
