@@ -1,7 +1,9 @@
 /* High-impact US economic releases (they move XAUUSD and BTCUSD) with plain-language explanations. */
 (function (root) {
   'use strict';
-  const URL_ = 'https://biquote.io/api/calendar?countries=US&importance=high&limit=60';
+  const URL_ = 'https://biquote.io/api/calendar?countries=US';
+  // the feed rates these "medium", but they move gold and bitcoin
+  const FED = /FOMC|Fed Chair|Powell/i;
   const SOON = 15 * 60e3, RECENT = 30 * 60e3;
 
   /* `higher` says what a higher-than-forecast figure usually does to the US dollar: 1 up, -1 down, 0 unclear. */
@@ -55,16 +57,23 @@
     return out;
   }
 
+  /* All high-importance releases, plus the Federal Reserve ones from the medium list. */
+  const merge = (high, medium) => parse([...high, ...medium.filter(e => FED.test(e.name))]);
+
   async function load() {
     const day = 86400e3, iso = t => new Date(t).toISOString();
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 10000);
     try {
-      const r = await fetch(`${URL_}&from=${iso(Date.now() - day)}&to=${iso(Date.now() + 7 * day)}`, { signal: ctl.signal, cache: 'no-store' });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return parse(await r.json());
+      const range = `&from=${iso(Date.now() - day)}&to=${iso(Date.now() + 7 * day)}`;
+      const get = async (importance, limit) => {
+        const r = await fetch(`${URL_}&importance=${importance}&limit=${limit}${range}`, { signal: ctl.signal, cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      };
+      return merge(...await Promise.all([get('high', 60), get('medium', 300)]));
     } finally { clearTimeout(timer); }
   }
 
-  const N = { parse, explain, due, load };
+  const N = { parse, merge, explain, due, load };
   if (typeof module !== 'undefined') module.exports = N; else root.News = N;
 })(this);

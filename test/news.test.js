@@ -23,3 +23,10 @@ test('ignores malformed data', () => {
   assert.deepEqual(N.parse({ error: 'x' }), []);
   assert.equal(N.parse([{ id: 1, time: 'bad', name: 'x' }]).length, 0);
 });
+
+test('keeps Federal Reserve items from the medium list', () => {
+  const item = (name, time) => ({ id: name, name, time });
+  const out = N.merge([item('Initial Jobless Claims', '2026-12-31T13:30:00Z')],
+    [item('FOMC Minutes', '2026-12-30T19:00:00Z'), item('Continuing Jobless Claims', '2026-12-31T13:30:00Z')]);
+  assert.deepEqual(out.map(e => e.name), ['FOMC Minutes', 'Initial Jobless Claims']);
+});
