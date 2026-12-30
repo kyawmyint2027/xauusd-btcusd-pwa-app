@@ -76,4 +76,4 @@ dialog img{width:100%;border-radius:8px;margin-top:8px}
 #drawBtn{position:absolute;left:8px;bottom:34px;z-index:4;font-size:18px;padding:6px 10px;opacity:.9}
 #delSel{left:62px!important}
 dialog .pick input{min-width:0;text-align:center}dialog .pick button{min-width:38px}
-.brand{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-bottom:8px}.brand img{border-radius:10px;flex:none}
+#logo{flex:none;border-radius:50%}
