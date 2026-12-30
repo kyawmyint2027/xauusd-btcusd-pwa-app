@@ -91,6 +91,28 @@
     return near ? { level: near.price, price, atr: a, touches: near.touches, support: near.price <= price } : null;
   }
 
+  /* A short commentary on the candle that just closed: what happened, which side looks
+     stronger, what price may test next and what would cancel that view. */
+  function brief(b, I) {
+    if (b.length < 55) return null;
+    const last = b[b.length - 1], o = outlook(b), c = b.map(x => x.c), end = x => x[x.length - 1];
+    const fast = end(I.ema(c, 20)), slow = end(I.ema(c, 50)), rsi = Math.round(end(I.rsi(c)));
+    const prior = b.slice(-7, -1), hi = Math.max(...prior.map(x => x.h)), lo = Math.min(...prior.map(x => x.l));
+    const range = last.h - last.l, big = range > o.atr * 0.7, f = x => x.toFixed(2);
+    const broke = last.c > hi ? 1 : last.c < lo ? -1 : 0;
+    const rejected = !big ? 0 : last.h - Math.max(last.o, last.c) >= range * 0.5 ? -1
+      : Math.min(last.o, last.c) - last.l >= range * 0.5 ? 1 : 0;
+    const quiet = hi - lo < o.atr * 2.5;
+    const score = Math.sign(last.c - fast) + Math.sign(fast - slow) + Math.sign(last.c - last.o) + 2 * broke + rejected;
+    const bias = score >= 2 ? 'up' : score <= -2 ? 'down' : 'side';
+    const story = broke ? `${quiet ? '၆ နာရီ ငြိမ်နေရာကနေ' : '၆ နာရီ' + (broke > 0 ? ' အမြင့်' : ' အနိမ့်') + 'ကို'} ${broke > 0 ? 'အပေါ်ဖောက်တက်' : 'အောက်ဖောက်ကျ'}`
+      : rejected < 0 ? `${f(last.h)} ကို မဖောက်နိုင်ဘဲ ပြန်ဆင်း`
+      : rejected > 0 ? `${f(last.l)} ကနေ ပြန်တက်`
+      : quiet ? `${f(lo)}–${f(hi)} ကြား ငြိမ်နေ`
+      : `${last.c >= last.o ? 'အတက်' : 'အကျ'} candle နဲ့ ပိတ်`;
+    return { bias, story, rsi, price: last.c, up: o.up, down: o.down };
+  }
+
   /* Where price sits on a higher timeframe, and which indicator suits that situation. */
   function zone(b, I) {
     if (b.length < 55) return null;
@@ -130,6 +152,6 @@
   /* True once a candle newer than `seen` (open time) should have closed. */
   const due = (seen, ms, now) => seen == null || seen < Math.floor(now / ms) * ms - ms;
 
-  const S = { atr, levels, outlook, detect, sessionOpen, approach, zone, ALERT_TFS, closedBars, due };
+  const S = { atr, levels, outlook, detect, sessionOpen, approach, brief, zone, ALERT_TFS, closedBars, due };
   if (typeof module !== 'undefined') module.exports = S; else root.Signals = S;
 })(this);

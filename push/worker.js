@@ -1,6 +1,7 @@
 /* Cloudflare Worker: watches XAUUSD / BTCUSD every minute and pushes alerts to the installed app,
    so they arrive while the phone is locked or another app is open. */
 import Signals from '../signals.js';
+import Indicators from '../indicators.js';
 import News from '../news.js';
 import Timeframes from '../timeframes.js';
 import * as push from './webpush.js';
@@ -10,6 +11,8 @@ const APP_URL = APP_ORIGIN + '/xauusd-btcusd-pwa-app/';
 const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
 const SYMBOLS = ['XAUUSD', 'BTCUSD'];
 const MAX_DEVICES = 10;
+/* Which symbols get the hourly commentary. */
+const BRIEF = { off: [], gold: ['XAUUSD'], both: SYMBOLS };
 
 /* Only real push services may be stored, so the server cannot be used to call other addresses. */
 function cleanSubscription(body) {
@@ -21,6 +24,7 @@ function cleanSubscription(body) {
   } catch (e) { return null; }
   return { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth },
     zones: body.zones !== false,
+    brief: BRIEF[body.brief] ? body.brief : 'gold',
     tfs: (Array.isArray(body.tfs) ? body.tfs : []).filter(t => Signals.ALERT_TFS.includes(t)), news: body.news !== false };
 }
 
@@ -89,6 +93,27 @@ async function collect(memory, devices, now, feeds = { candles, news: News.load 
       }
       memory.zones[symbol] = seen;
     }
+  }
+  const briefs = d => BRIEF[d.brief] || BRIEF.gold;
+  for (const symbol of SYMBOLS) {
+    const wants = d => briefs(d).includes(symbol), ms = 3600e3;
+    // only just after the hour: this also keeps quiet while the market is closed
+    if (!devices.some(wants) || now % ms > 10 * 60e3) continue;
+    try {
+      const closed = Signals.closedBars(await feeds.candles(symbol, '1h'), ms, now);
+      const last = closed.length && closed[closed.length - 1].t;
+      memory.brief = memory.brief || {};
+      if (!last || memory.brief[symbol] === last || now - (last + ms) > 10 * 60e3) continue;
+      const x = Signals.brief(closed, Indicators);
+      if (!x) continue;
+      memory.brief[symbol] = last;
+      const side = { up: 'အတက်ဘက် အားသာ', down: 'အကျဘက် အားသာ', side: 'ဘေးတိုက်' }[x.bias];
+      const next = x.bias === 'up' ? `နောက်: ${f(x.up[0])} → ${f(x.up[1])} ကို စမ်းနိုင်\nပျက်မယ်: 1H က ${f(x.down[0])} အောက် ပိတ်ရင်`
+        : x.bias === 'down' ? `နောက်: ${f(x.down[0])} → ${f(x.down[1])} ကို စမ်းနိုင်\nပျက်မယ်: 1H က ${f(x.up[0])} အထက် ပိတ်ရင်`
+        : `${f(x.down[0])} – ${f(x.up[0])} ကြား နေနိုင်\nဘယ်ဘက်ဖောက်မလဲ စောင့်ကြည့်ပါ`;
+      messages.push({ to: wants, tag: symbol + 'brief' + last, title: `📝 ${symbol} 1H: ${side}`,
+        body: `ဈေး ${f(x.price)} · ${x.story} · RSI ${x.rsi}\n${next}\n(ခန့်မှန်းချက်)` });
+    } catch (e) { errors.push(`${symbol} brief: ${e.message}`); }
   }
   if (devices.some(d => d.news)) {
     try {
